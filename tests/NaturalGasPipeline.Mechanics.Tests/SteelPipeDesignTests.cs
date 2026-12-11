@@ -8,10 +8,9 @@ namespace NaturalGasPipeline.Mechanics.Tests;
 /// Steel-pipe design pressure P = (2·S·t/D)·F·E·T (49 CFR §192.105,
 /// same form as ASME B31.8 §841.1.1).
 ///
-/// REVIEW PENDING (docs/MECHANICS_REVIEW.md): the references below are hand
-/// calculations from the published formula and the 49 CFR 192 tables. A
-/// worked example from Menon (Gas Pipeline Hydraulics) or the course notes
-/// has not been reproduced yet (item M-1).
+/// References: 49 CFR Part 192 and Shashi Menon, Gas Pipeline Hydraulics,
+/// CED Engineering course P06-001, examples 15–16 (printed pp. 60–61).
+/// The comparison with the adopted ASME edition is open (item M-1).
 /// </summary>
 public class SteelPipeDesignTests
 {
@@ -128,6 +127,34 @@ public class SteelPipeDesignTests
     }
 
     [Fact]
+    public void RequiredWallThickness_ShouldReproduceMenonExample15()
+    {
+        var grade = new LinePipeGrade("X52 (psi basis)", Pressure.FromPoundsForcePerSquareInch(52000.0));
+        PipeDesignBasis basis = PipeDesignBasis.FromCode(
+            grade, LocationClass.Class1Division2, LongitudinalJoint.Seamless, Temperature.FromDegreesFahrenheit(200.0));
+
+        Length wall = SteelPipeDesign.RequiredWallThickness(
+            Length.FromInches(20.0), Pressure.FromPoundsForcePerSquareInch(1200.0), basis);
+
+        Assert.Equal(0.3205, wall.Inches, 0.00005);
+    }
+
+    [Theory]
+    [InlineData(LocationClass.Class1Division2, 1575.0)]
+    [InlineData(LocationClass.Class2, 1312.5)]
+    [InlineData(LocationClass.Class3, 1093.75)]
+    [InlineData(LocationClass.Class4, 875.0)]
+    public void DesignPressure_ShouldReproduceMenonExample16(LocationClass locationClass, double expectedPsig)
+    {
+        var grade = new LinePipeGrade("X70 (psi basis)", Pressure.FromPoundsForcePerSquareInch(70000.0));
+        PipeDesignBasis basis = PipeDesignBasis.FromCode(grade, locationClass, LongitudinalJoint.Seamless, Ambient);
+
+        Pressure gauge = SteelPipeDesign.DesignPressureGauge(Length.FromInches(16.0), Length.FromInches(0.250), basis);
+
+        Assert.Equal(expectedPsig, gauge.PoundsForcePerSquareInch, 1e-6);
+    }
+
+    [Fact]
     public void HoopStress_AtDesignPressure_ShouldBeSmysTimesFet()
     {
         PipeDesignBasis basis = PipeDesignBasis.FromCode(ApiLinePipeGrades.X65, LocationClass.Class3, LongitudinalJoint.ElectricResistanceWelded, Temperature.FromDegreesFahrenheit(300.0));
@@ -149,6 +176,39 @@ public class SteelPipeDesignTests
 
         // High-altitude site: 85 kPa local atmosphere.
         Assert.Equal(6.9e6 + 85000.0, SteelPipeDesign.ToAbsolute(g, Pressure.FromKilopascals(85.0)).Pascals, 1e-6);
+    }
+
+    [Theory]
+    [InlineData(6.0e6, 10.0e6, 1.25, 9.0e6, null, 6.0e6)]
+    [InlineData(9.0e6, 10.0e6, 1.25, 9.0e6, null, 8.0e6)]
+    [InlineData(9.0e6, 10.0e6, 1.25, 7.0e6, null, 7.0e6)]
+    [InlineData(9.0e6, 10.0e6, 1.25, 9.0e6, 6.5e6, 6.5e6)]
+    [InlineData(8.0e6, 8.0e6, 1.0, 9.0e6, 9.0e6, 8.0e6)]
+    public void Maop_ShouldUseTheLowestApplicableGaugeLimit(
+        double design, double test, double divisor, double component, double? other, double expected)
+    {
+        Pressure gauge = SteelPipeDesign.MaximumAllowableOperatingPressureGauge(
+            Pressure.FromPascals(design), Pressure.FromPascals(test), divisor, Pressure.FromPascals(component),
+            other is double otherPascals ? Pressure.FromPascals(otherPascals) : null);
+
+        Assert.Equal(expected, gauge.Pascals, 1e-6);
+        Assert.Equal(expected + 85000.0, SteelPipeDesign.ToAbsolute(gauge, Pressure.FromPascals(85000.0)).Pascals, 1e-6);
+    }
+
+    [Theory]
+    [InlineData(0.0, 10.0e6, 1.25, 9.0e6, null, "pipeDesignPressureGauge")]
+    [InlineData(9.0e6, 0.0, 1.25, 9.0e6, null, "minimumTestPressureGauge")]
+    [InlineData(9.0e6, 10.0e6, 1.25, -1.0, null, "weakestComponentRatingGauge")]
+    [InlineData(9.0e6, 10.0e6, 1.25, 9.0e6, 0.0, "otherApplicableLimitGauge")]
+    [InlineData(9.0e6, 10.0e6, 0.99, 9.0e6, null, "testPressureDivisor")]
+    [InlineData(9.0e6, 10.0e6, double.NaN, 9.0e6, null, "testPressureDivisor")]
+    [InlineData(9.0e6, 10.0e6, double.PositiveInfinity, 9.0e6, null, "testPressureDivisor")]
+    public void Maop_ShouldRejectInvalidLimits(
+        double design, double test, double divisor, double component, double? other, string parameter)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(parameter, () => SteelPipeDesign.MaximumAllowableOperatingPressureGauge(
+            Pressure.FromPascals(design), Pressure.FromPascals(test), divisor, Pressure.FromPascals(component),
+            other is double otherPascals ? Pressure.FromPascals(otherPascals) : null));
     }
 
     /// <summary>

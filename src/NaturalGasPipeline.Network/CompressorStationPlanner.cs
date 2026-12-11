@@ -18,7 +18,7 @@ namespace NaturalGasPipeline.Network;
 /// - marching along the route, forward from A or backward from B, stopping
 ///   where the pressure reaches a given value (located exactly by Brent's
 ///   method inside a step);
-/// - <see cref="EvaluateLayout"/>: the hydraulics of any given layout
+/// - <see cref="EvaluateLayout(StationPlanningProblem, IReadOnlyList{StationSetting})"/>: the hydraulics of any given layout
 ///   (station positions and discharge pressures), which optimisation
 ///   methods use to score candidates;
 /// - the result assembly (sections, friction / elevation split, isentropic
@@ -154,8 +154,11 @@ public sealed class CompressorStationPlanner
     public StationPlan EvaluateLayout(StationPlanningProblem problem, IReadOnlyList<StationSetting> stations)
     {
         Guard.NotNull(stations);
-        PlanningRun run = Begin(problem);
+        return EvaluateLayout(Begin(problem), stations);
+    }
 
+    internal StationPlan EvaluateLayout(PlanningRun run, IReadOnlyList<StationSetting> stations)
+    {
         var layout = new List<(double X, double Suction, double Discharge)>(stations.Count);
         var sections = new List<List<SegmentResult>>(stations.Count + 1);
         var warnings = new List<string>();
@@ -290,6 +293,37 @@ internal sealed class PlanningRun
 
     public double MinimumSuction { get; }
 
+    /// <summary>Checks optional pressure (Pa absolute) and bulk velocity (m/s) limits along the route.</summary>
+    public bool MeetsOperatingLimits(IReadOnlyList<PipelineSection> sections)
+    {
+        if (_problem.Criteria.MaximumGasVelocity is Speed speed &&
+            sections.Any(section => section.MaximumVelocity.MetersPerSecond > speed.MetersPerSecond + 1e-9))
+        {
+            return false;
+        }
+
+        return sections.All(section => MeetsMaop(section.InletPressure.Pascals, section.Segments));
+    }
+
+    /// <summary>Checks an evaluated section against the optional limits in Pa absolute and m/s.</summary>
+    public bool MeetsOperatingLimits(double inletPressure, IReadOnlyList<SegmentResult> segments) =>
+        MeetsMaop(inletPressure, segments) &&
+        (_problem.Criteria.MaximumGasVelocity is not Speed speed || segments.All(segment =>
+            GasVelocityCalculator.Velocity(segment.MassFlow, LowestEndpointDensity(segment, out _), segment.Segment.InternalDiameter)
+                .MetersPerSecond <= speed.MetersPerSecond + 1e-9));
+
+    private bool MeetsMaop(double inletPressure, IReadOnlyList<SegmentResult> segments)
+    {
+        if (_problem.Criteria.MaximumAllowableOperatingPressure is not Pressure maop)
+        {
+            return true;
+        }
+
+        double limit = PlanningGuard.RequirePositive(maop.Pascals, nameof(StationPlanningCriteria.MaximumAllowableOperatingPressure)) + 1.0;
+        return inletPressure <= limit && segments.All(segment =>
+            segment.InletPressure.Pascals <= limit && segment.OutletPressure.Pascals <= limit);
+    }
+
     /// <summary>
     /// From (x, p) towards the end of the route (or <paramref name="end"/>);
     /// stops where the pressure falls to <paramref name="stopAt"/>.
@@ -381,6 +415,33 @@ internal sealed class PlanningRun
         return new March(results, start, p, false);
     }
 
+    /// <summary>
+    /// Inverts the final section on the same grid used by a forward march.
+    /// Chainage is measured from A in m. Pressures are absolute in Pa. Start
+    /// must lie inside the surveyed route and the flow must be feasible.
+    /// </summary>
+    public double DischargeForTargetDelivery(double start)
+    {
+        var steps = new List<(double Start, double Length)>();
+        double x = start;
+
+        while (Route.Length - x > 1e-6)
+        {
+            double length = Route.StepLength(x, Route.Length, _step, forward: true);
+            steps.Add((x, length));
+            x += length;
+        }
+
+        double pressure = DeliveryPressure;
+        for (int i = steps.Count - 1; i >= 0; i--)
+        {
+            (double position, double length) = steps[i];
+            pressure = Inlet(position, length, pressure).InletPressure.Pascals;
+        }
+
+        return pressure;
+    }
+
     private SegmentResult Inlet(double x, double length, double pOut) =>
         _model.SolveInletPressure(Route.Segment(x, length), _temperature, Pressure.FromPascals(pOut), _flow);
 
@@ -467,15 +528,13 @@ internal sealed class PlanningRun
     }
 
     /// <summary>
-    /// Velocity and erosional ratio at every segment end of a section; the
+    /// Velocity and erosional ratio at the lower-pressure end of each segment;
     /// maxima are stored on the section and checked against the criteria.
     ///
     /// Density at a segment end: ρ = ρ̄·P/P̄, i.e. the segment's average Z
-    /// is kept over the segment (ρ = P·M/(Z·R·T)). Over a marching step
-    /// (≤ 1 km by default) Z changes by well under 0.1 %, so this error is
-    /// negligible against the velocity limits being checked. The segment
-    /// inlet is covered by the previous segment's end, and the section inlet
-    /// is the highest-pressure (lowest-velocity) point, so ends suffice.
+    /// is kept over the segment (ρ = P·M/(Z·R·T)). With this approximation,
+    /// both velocity and the erosional ratio peak at the lower pressure.
+    /// Downhill recovery can put that point at the inlet.
     /// </summary>
     private PipelineSection AddVelocityCheck(PipelineSection section, List<SegmentResult> segs, List<string> warnings)
     {
@@ -490,23 +549,27 @@ internal sealed class PlanningRun
 
         foreach (SegmentResult seg in segs)
         {
+            Density rho = LowestEndpointDensity(seg, out bool atInlet);
+            double peakAt = x;
             x += seg.Segment.Length.Meters;
+            if (!atInlet)
+            {
+                peakAt = x;
+            }
 
-            var rho = Density.FromKilogramsPerCubicMeter(
-                seg.AverageDensity.KilogramsPerCubicMeter * seg.OutletPressure.Pascals / seg.AveragePressure.Pascals);
             double v = GasVelocityCalculator.Velocity(seg.MassFlow, rho, seg.Segment.InternalDiameter).MetersPerSecond;
             double ratio = v / GasVelocityCalculator.ErosionalVelocity(rho, c).MetersPerSecond;
 
             if (v > maxV)
             {
                 maxV = v;
-                maxAt = x;
+                maxAt = peakAt;
             }
 
             if (ratio > maxRatio)
             {
                 maxRatio = ratio;
-                ratioAt = x;
+                ratioAt = peakAt;
             }
         }
 
@@ -528,6 +591,16 @@ internal sealed class PlanningRun
             MaximumVelocityChainage = Length.FromMeters(maxAt),
             MaximumErosionalRatio = maxRatio
         };
+    }
+
+    /// <summary>Lowest endpoint density in kg/m³, using average compressibility and isothermal temperature.</summary>
+    private static Density LowestEndpointDensity(SegmentResult segment, out bool atInlet)
+    {
+        double inlet = segment.InletPressure.Pascals;
+        double outlet = segment.OutletPressure.Pascals;
+        atInlet = inlet <= outlet;
+        return Density.FromKilogramsPerCubicMeter(
+            segment.AverageDensity.KilogramsPerCubicMeter * Math.Min(inlet, outlet) / segment.AveragePressure.Pascals);
     }
 
     /// <summary>

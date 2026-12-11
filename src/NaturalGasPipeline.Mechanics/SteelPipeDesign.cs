@@ -23,10 +23,11 @@ namespace NaturalGasPipeline.Mechanics;
 ///   use <see cref="ToAbsolute"/> / <see cref="ToGauge"/> at the boundary.
 /// - Design pressure is not the MAOP: the MAOP is also limited by the
 ///   hydrostatic test pressure divided by the class test factor, by the
-///   weakest component (flanges, valves) and by regulation. Only the
-///   pipe-strength limit is computed here.
+///   weakest component (flanges, valves) and by regulation. Use
+///   <see cref="MaximumAllowableOperatingPressureGauge"/> with the applicable
+///   segment limits supplied by the caller.
 /// </summary>
-[PendingReview("M-1", "Formula and factors verified against 49 CFR 192 only; check against the ASME B31.8 edition adopted (§841.1.1 and its tables) and a worked example from Menon or the course notes.")]
+[PendingReview("M-1", "Formula checked against 49 CFR 192 and Menon examples 15–16; verify the formula and factors against ASME B31.8-2025.")]
 public static class SteelPipeDesign
 {
     /// <summary>Standard atmosphere, 101 325 Pa (exact by definition). Default reference for gauge ↔ absolute.</summary>
@@ -52,6 +53,43 @@ public static class SteelPipeDesign
         }
 
         return Pressure.FromPascals(2.0 * basis.AllowableHoopStress.Pascals * t / d);
+    }
+
+    /// <summary>
+    /// Returns the lowest applicable MAOP limit for one tested steel-pipe
+    /// segment, in gauge pascals. All pressure inputs use the same gauge basis.
+    /// Use where the adopted rules derive a pressure-test limit by division.
+    /// The caller determines applicability and supplies the verified inputs.
+    /// </summary>
+    /// <param name="pipeDesignPressureGauge">Lowest pipe design pressure in the segment (Pa gauge).</param>
+    /// <param name="minimumTestPressureGauge">Lowest qualifying test pressure in the segment (Pa gauge), accounting for elevation.</param>
+    /// <param name="testPressureDivisor">Applicable test-pressure divisor (dimensionless, at least 1).</param>
+    /// <param name="weakestComponentRatingGauge">Lowest allowable pressure of any component (Pa gauge) under the operating conditions.</param>
+    /// <param name="otherApplicableLimitGauge">Lowest remaining applicable limit (Pa gauge), such as an operating-history restriction or the operator's maximum safe pressure. Null when no further limit applies.</param>
+    public static Pressure MaximumAllowableOperatingPressureGauge(
+        Pressure pipeDesignPressureGauge,
+        Pressure minimumTestPressureGauge,
+        double testPressureDivisor,
+        Pressure weakestComponentRatingGauge,
+        Pressure? otherApplicableLimitGauge)
+    {
+        double design = RequirePositive(pipeDesignPressureGauge.Pascals, nameof(pipeDesignPressureGauge));
+        double test = RequirePositive(minimumTestPressureGauge.Pascals, nameof(minimumTestPressureGauge));
+        double component = RequirePositive(weakestComponentRatingGauge.Pascals, nameof(weakestComponentRatingGauge));
+
+        if (!double.IsFinite(testPressureDivisor) || testPressureDivisor < 1.0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(testPressureDivisor), "The test-pressure divisor must be finite and at least 1.");
+        }
+
+        double limit = System.Math.Min(System.Math.Min(design, component), test / testPressureDivisor);
+
+        if (otherApplicableLimitGauge is Pressure other)
+        {
+            limit = System.Math.Min(limit, RequirePositive(other.Pascals, nameof(otherApplicableLimitGauge)));
+        }
+
+        return Pressure.FromPascals(limit);
     }
 
     /// <summary>
@@ -100,6 +138,9 @@ public static class SteelPipeDesign
     /// Full check of a pipe: design pressure (gauge and absolute), hoop
     /// stress and %SMYS at an operating pressure, and range warnings.
     /// </summary>
+    /// <param name="outsideDiameter">Nominal pipe outside diameter (m).</param>
+    /// <param name="wallThickness">Nominal wall thickness (m).</param>
+    /// <param name="basis">Specified minimum yield strength (Pa) and dimensionless code factors.</param>
     /// <param name="operatingPressureAbsolute">Highest absolute pressure the pipe sees (from the hydraulics).</param>
     /// <param name="atmospheric">null: standard atmosphere. Use the site value for high-altitude routes.</param>
     public static PipeDesignCheck Check(

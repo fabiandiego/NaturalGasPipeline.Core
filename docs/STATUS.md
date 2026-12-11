@@ -17,8 +17,8 @@ The software answers, in this order:
 |---|---|---|---|
 | 1 | What gas do I have? | Fluid Definition | Done: composition, Z correlations and EOS, viscosity, standard conditions |
 | 2 | From A to B, what pressure loss from friction, elevation and distance? | Pipe segment | Done: isothermal solver, flow equations, terrain profiles, ΔP split into friction and elevation |
-| 3 | How many compressor stations, and how far apart? | Station planning | Methods 1 and 2 and the N-vs-power table done; methods 3–5 prepared (§6) |
-| 4 | What will each station be like, and how much energy will it use? | Station (node) | Isentropic (hardware-independent) power done; real power and fuel/energy await the machinery library |
+| 3 | How many compressor stations, and how far apart? | Station planning | Methods 1–5 implemented in Core. Methods 3–5 take documented project inputs (§6). |
+| 4 | What will each station be like, and how much power will it use? | Station (node) | Isentropic and catalogue-based shaft power. Driver and fuel models are open. |
 
 Later: pressure reduction (decompression) stations and storage.
 
@@ -106,7 +106,7 @@ Targets: netstandard2.1 (Unity 6, Mono, C# 9) and net8.0. PolySharp supplies com
 - Nodal method with Newton; validated against an independent Python (fsolve) implementation (pressures to 1e-7, flows to 1e-5 kg/s), analytic parallel split and tree-vs-direct solves. No published looped-network example with complete data has been found.
 
 ### Mechanics (pending review)
-- Verified only against the public 49 CFR 192 text (formula and F, E, T tables) and hand calculations: NPS 20 × 0.500 in, 52 000 psi, F 0.72 → 1872 psig exactly; L360 → 12.96 MPa(g) (+0.41 % vs the psi-based SMYS). No B31.8 or Menon worked example reproduced yet (M-1).
+- Verified against 49 CFR 192 (formula and F, E, T tables), hand calculations, and Menon examples 15–16 (minimum wall and pipe design pressure for four DOT classes). The adopted B31.8 edition still needs to be checked (M-1).
 - Planner MAOP check validated analytically: a 20 km, −2000 m descent raises the pressure from 7.0 to the closed-form outlet value, and the warning is raised at the low point, not at the inlet.
 
 ### Velocity check (2026-10-16)
@@ -159,17 +159,46 @@ All in `NaturalGasPipeline.Network`:
 
 With the same five stations, equal ratios need 7.7 % less power than method 1. More stations lower the power further, at the cost of more stations to build: that trade-off is method 4.
 
-## 6. Roadmap for placement methods 3–5
+## 6. Shaft-power, annual-cost and candidate-site placement
 
-The extension points already exist: `IStationPlacementMethod`, `CompressorStationPlanner.EvaluateLayout` (hydraulics and criteria warnings for any layout), `StationPlacementInfeasibleException`, and `PlanningRun` (internal marching primitives).
+Method 3 (`MinimumShaftPowerPlacement`) searches locally from a feasible
+equal-ratio plan or a supplied seed. It varies chainages and intermediate
+discharge pressures, solves the last discharge for the delivery target within
+1 Pa and records the selected machine and total shaft power. It rejects layouts
+outside the station suction/discharge bounds, any supplied MAOP or velocity limit,
+and the catalogue's machine limits. It uses the same forward grid for the
+last section's pressure inversion and hydraulic evaluation. The search can stop
+at a local minimum or its sweep limit and needs a feasible seed for the catalogue.
 
-| Method | Decides | Formulation | Needs |
-|---|---|---|---|
-| 3. Minimum total power for given N | Positions x₁…x_N and discharge pressures (≤ limit) | Small NLP: minimise Σ P_i subject to delivery = target, suction ≥ minimum, discharge ≤ limit; each evaluation is `EvaluateLayout`. Start from method 2. Derivative-free (Nelder–Mead / pattern search) or SQP with finite differences | Real compressor efficiencies from the machinery library (with η = 1 it reduces to near-equal ratios) |
-| 4. Minimum total cost | N, positions, pressures, possibly diameter | Enumerate N (or branch and bound) with method 3 inside; objective = annualised station capital + pipe capital + energy cost (Edgar, Himmelblau & Bickel 1978) | Cost model (station capital vs power, pipe cost per diameter and length, energy price, discount rate) |
-| 5. Dynamic programming over candidate sites | Positions restricted to buildable sites | Stages = candidate sites along the route (from the 3D map: access, land use, exclusion zones); state = discharge pressure (discretised); cost = power or cost of the section | Candidate sites from the front end; method 3/4 objective |
+Method 4 (`MinimumAnnualCostPlacement`) compares a supplied set of station
+counts using the feasible plans found by method 3. It also checks the unboosted
+route when zero is among the counts. The route and diameter are fixed. The
+caller supplies annualised pipe capital per metre, annualised capital per station,
+energy cost per shaft joule and seconds of operation at the design duty per year.
+Cost is the sum of those pipe, station and shaft-energy components in one currency.
 
-Planned additions when these start: `CandidateSites` on the problem (method 5), an `IStationCostModel` (method 4), and the machinery library (efficiency, driver type, fuel) for methods 3–4 and question 4.
+Method 5 (`CandidateSitePlacement`) uses dynamic programming over the supplied
+buildable chainages from A and a grid of absolute discharge pressures. It keeps
+the least expensive history for each site and discharge pressure, allowing
+sites to be skipped. The objective is total shaft power or method 4's annual
+cost model. Delivery must meet or exceed its target. The optimum is relative to
+the supplied sites and pressure grid. Site suitability is determined by the caller.
+
+`CompressorCatalog` can select the lowest-shaft-power machine for a given
+duty from caller-supplied configurations. Each entry documents its source,
+compression efficiency basis, efficiencies and stages through `CompressorStation`,
+and limits on mass flow (kg/s), absolute-pressure ratio, and shaft power (W).
+The model applies constant efficiencies over the supplied ranges. The caller
+selects ranges supported by the equipment data for the gas and duty studied.
+
+Choose a placement method at the existing `planner.Plan(problem, method)`
+entry point. Supply a machine catalogue and the station count for
+`MinimumShaftPowerPlacement`, candidate station counts and an
+`AnnualStationCostModel` for `MinimumAnnualCostPlacement`, or candidate
+chainages and discharge pressures for `CandidateSitePlacement`.
+
+Planned additions: candidate-site entry in Unity, driver type and fuel
+consumption for question 4.
 
 ## 7. Front end (Unity, separate repository)
 
@@ -185,8 +214,8 @@ Planned additions when these start: `CandidateSites` on the problem (method 5), 
 
 ## 8. Open items and known issues
 
-- Mechanics review items M-1…M-3 (B31.8 tables and worked example, Class 1 Division 1, SMYS basis). MAOP from test pressure and component ratings is not modelled.
-- Machinery library (compressors, drivers, efficiencies, fuel) — question 4.
+- Mechanics review items M-1…M-3 (B31.8 tables and worked example, Class 1 Division 1, SMYS basis). The tested-segment MAOP calculation requires project-specific test and component data and any further applicable pressure limits.
+- Machinery library — supply compressor catalogue data and add drivers and fuel consumption for question 4.
 - Heating value (ISO 6976) is needed if drivers are gas turbines (previously parked as "PCS").
 - Non-isothermal pipe flow; compressors and regulators inside networks; GasLib validation.
 - Removed 2026-10-05 (owner's decision): `Unity Gas Pipeline Simulator_tester/`, a legacy stub superseded by the Correlations project.

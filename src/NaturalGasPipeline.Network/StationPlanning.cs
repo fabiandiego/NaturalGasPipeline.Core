@@ -1,3 +1,4 @@
+using NaturalGasPipeline.Compression;
 using NaturalGasPipeline.Core.Flow;
 using UnitsNet;
 
@@ -41,7 +42,7 @@ public sealed record StationPlanningCriteria
 
     /// <summary>
     /// Maximum allowable operating pressure of the line pipe, ABSOLUTE
-    /// (convert a code design pressure with
+    /// (convert an established gauge MAOP with
     /// <c>NaturalGasPipeline.Mechanics.SteelPipeDesign.ToAbsolute</c>).
     /// null: not checked. When set, every point of every section is compared
     /// with it, so pressure regained in downhill stretches is caught too;
@@ -135,10 +136,10 @@ public readonly record struct StationSetting(Length Chainage, Pressure Discharge
 /// <summary>
 /// A way of deciding how many stations there are and where they go.
 /// Implemented: <see cref="MaximumSpacingPlacement"/> (method 1) and
-/// <see cref="EqualRatioPlacement"/> (method 2). Optimisation methods
-/// (minimum power, minimum cost, dynamic programming over candidate sites)
-/// implement this interface too and score candidate layouts with
-/// <see cref="CompressorStationPlanner.EvaluateLayout"/>.
+/// <see cref="EqualRatioPlacement"/> (method 2),
+/// <see cref="MinimumShaftPowerPlacement"/> (method 3),
+/// <see cref="MinimumAnnualCostPlacement"/> (method 4), and
+/// <see cref="CandidateSitePlacement"/> (method 5).
 /// </summary>
 public interface IStationPlacementMethod
 {
@@ -176,6 +177,9 @@ public sealed record PlannedStation
 
     /// <summary>ṁ·H_s: the minimum power; the real value follows from the hardware chosen.</summary>
     public required Power IsentropicPower { get; init; }
+
+    /// <summary>Machine selected for this duty, if the placement method uses a compressor catalogue.</summary>
+    public CompressorSelection? Equipment { get; init; }
 }
 
 /// <summary>Pipe between two consecutive points of a plan (A, stations, B).</summary>
@@ -247,6 +251,12 @@ public sealed record StationPlan
     public required IReadOnlyList<PipelineSection> Sections { get; init; }
 
     public required Power TotalIsentropicPower { get; init; }
+
+    /// <summary>Sum of selected machines' shaft powers (W), when equipment has been selected.</summary>
+    public Power? TotalShaftPower { get; init; }
+
+    /// <summary>Annualised pipe, station and shaft-energy costs, when a cost model is applied.</summary>
+    public StationAnnualCost? AnnualCost { get; init; }
 
     public required IReadOnlyList<string> Warnings { get; init; }
 

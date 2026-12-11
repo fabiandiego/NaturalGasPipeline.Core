@@ -299,6 +299,32 @@ public class StationPlannerTests
     // ------------------------------------------------------------ velocity check
 
     [Fact]
+    public void Velocity_DownhillPressureRecovery_ShouldCheckTheInlet()
+    {
+        const double length = 20e3;
+        double area = System.Math.PI * D * D / 4.0;
+        double inletVelocity = Flow.KilogramsPerSecond / area * A / 7e6;
+        var criteria = Criteria(7.0, 5.0) with
+        {
+            MaximumStepLength = Length.FromMeters(length),
+            MaximumGasVelocity = Speed.FromMetersPerSecond(0.99 * inletVelocity)
+        };
+        StationPlanningProblem problem = Problem(Straight(length, -2000.0), criteria);
+        CompressorStationPlanner planner = AnalyticPlanner();
+        StationPlan plan = planner.Plan(problem, new MaximumSpacingPlacement());
+
+        PipelineSection section = Assert.Single(plan.Sections);
+        Assert.True(section.OutletPressure.Pascals > section.InletPressure.Pascals);
+        Assert.Equal(inletVelocity, section.MaximumVelocity.MetersPerSecond, 1e-9);
+        Assert.Equal(0.0, section.MaximumVelocityChainage.Meters, 1e-9);
+        Assert.Contains(plan.Warnings, warning => warning.Contains("gas velocity") && warning.Contains("km 0.000"));
+
+        var noSites = new CandidateSitePlacement(Array.Empty<Length>(), Array.Empty<Pressure>(),
+            new CompressorCatalog(Array.Empty<CompressorMachine>()));
+        Assert.Throws<StationPlacementInfeasibleException>(() => planner.Plan(problem, noSites));
+    }
+
+    [Fact]
     public void Velocity_FlatRoute_ShouldMatchTheAnalyticValueAtEachSectionEnd()
     {
         // Constant Z: ρ = P/a, so V = G·a/P with G = ṁ/A. Highest velocity
@@ -579,6 +605,190 @@ public class StationPlannerTests
         double suction = System.Math.Sqrt(49e12 - K * 1.2 * spacing);
         Assert.Equal(suction, evaluated.Stations[0].SuctionPressure.Pascals, 1.0);
         Assert.Contains(evaluated.Warnings, w => w.Contains("below the minimum suction"));
+    }
+
+    [Fact]
+    public void MinimumShaftPowerPlacement_ShouldFindALowerPowerDutyAndPreserveDelivery()
+    {
+        double spacing = (49e12 - 25e12) / K;
+        StationPlanningProblem problem = Problem(Straight(1.4 * spacing, 0.0), Criteria(7.0, 5.0, 4.5));
+        CompressorStationPlanner planner = AnalyticPlanner();
+        CompressorMachine baseline = PlacementMachine("A", 0.55, minimumRatio: 1.0);
+        CompressorMachine efficient = PlacementMachine("B", 0.92, minimumRatio: 1.125);
+        var catalog = new CompressorCatalog(new[] { baseline, efficient });
+        StationPlan seed = planner.Plan(problem, new EqualRatioPlacement(1));
+        PlannedStation startingStation = Assert.Single(seed.Stations);
+        CompressorSelection? startDuty = catalog.Select(startingStation.SuctionPressure, T, startingStation.DischargePressure, Flow);
+        Assert.NotNull(startDuty);
+        Assert.Same(baseline, startDuty.Machine);
+
+        StationPlan best = planner.Plan(problem, new MinimumShaftPowerPlacement(1, catalog));
+        PlannedStation station = Assert.Single(best.Stations);
+
+        Assert.NotNull(station.Equipment);
+        Assert.Same(efficient, station.Equipment.Machine);
+        Assert.True(station.Chainage.Meters > startingStation.Chainage.Meters);
+        Assert.True((double)best.TotalShaftPower!.Value.Watts < 0.75 * (double)startDuty.Performance.ShaftPower.Watts);
+        Assert.Equal(station.Equipment.Performance.ShaftPower, best.TotalShaftPower);
+        Assert.InRange(station.PressureRatio, 1.125, 1.1251);
+        Assert.InRange(station.SuctionPressure.Pascals, 4.5e6, 7e6);
+        Assert.InRange(station.DischargePressure.Pascals, station.SuctionPressure.Pascals, 7e6);
+        Assert.Equal(5e6, best.DeliveryPressure.Pascals, 1.0);
+
+        // The flat isothermal pipe gives P_out² = P_in² − K·L for the final section.
+        double analyticalDelivery = System.Math.Sqrt(System.Math.Pow(station.DischargePressure.Pascals, 2.0) -
+            K * (best.RouteLength.Meters - station.Chainage.Meters));
+        Assert.Equal(5e6, analyticalDelivery, 1.0);
+        StationPlan replayed = planner.EvaluateLayout(problem, new[] { new StationSetting(station.Chainage, station.DischargePressure) });
+        Assert.Equal(best.DeliveryPressure.Pascals, replayed.DeliveryPressure.Pascals, 1.0);
+    }
+
+    [Fact]
+    public void MinimumShaftPowerPlacement_ShouldRejectASeedAboveMaop()
+    {
+        double spacing = (49e12 - 25e12) / K;
+        StationPlanningCriteria criteria = Criteria(7.0, 5.0) with
+        {
+            MaximumAllowableOperatingPressure = Pressure.FromMegapascals(6.9)
+        };
+        StationPlanningProblem problem = Problem(Straight(1.4 * spacing, 0.0), criteria);
+        var catalog = new CompressorCatalog(new[] { PlacementMachine("A", 0.8, minimumRatio: 1.0) });
+
+        Assert.Throws<StationPlacementInfeasibleException>(() => AnalyticPlanner().Plan(problem, new MinimumShaftPowerPlacement(1, catalog)));
+    }
+
+    private static CompressorMachine PlacementMachine(string name, double efficiency, double minimumRatio)
+    {
+        var stage = new CompressorStage(M, new ConstantCompressibilityModel(Z), 1.28,
+            CompressionEfficiencyBasis.Isentropic, efficiency, 0.98);
+        return new CompressorMachine(new CompressorStation(name, stage, 1), "Synthetic test fixture",
+            MassFlow.FromKilogramsPerSecond(200.0), MassFlow.FromKilogramsPerSecond(300.0), minimumRatio, 2.0,
+            Power.FromMegawatts(100.0));
+    }
+
+    [Theory]
+    [InlineData(0.0, 1)]
+    [InlineData(1.0e-8, 2)]
+    public void MinimumAnnualCostPlacement_ShouldBalanceEnergyAndStationCapital(double pricePerJoule, int expectedCount)
+    {
+        double spacing = (49e12 - 25e12) / K;
+        StationPlanningProblem problem = Problem(Straight(1.8 * spacing, 0.0), Criteria(7.0, 5.0));
+        var catalog = new CompressorCatalog(new[] { PlacementMachine("A", 0.8, minimumRatio: 1.0) });
+        var costs = new AnnualStationCostModel(2.0, 1e5, pricePerJoule, 30e6);
+
+        StationPlan best = AnalyticPlanner().Plan(problem, new MinimumAnnualCostPlacement(new[] { 0, 1, 2 }, catalog, costs));
+
+        Assert.Equal(expectedCount, best.StationCount);
+        Assert.Equal(5e6, best.DeliveryPressure.Pascals, 1.0);
+        Assert.NotNull(best.AnnualCost);
+        double expectedTotal = 2.0 * 1.8 * spacing + expectedCount * 1e5 +
+            (double)best.TotalShaftPower!.Value.Watts * 30e6 * pricePerJoule;
+        Assert.Equal(expectedTotal, best.AnnualCost.Total, 1e-6);
+    }
+
+    [Fact]
+    public void MinimumAnnualCostPlacement_ShouldAllowOperationWithoutStations()
+    {
+        double spacing = (49e12 - 25e12) / K;
+        StationPlanningProblem problem = Problem(Straight(0.5 * spacing, 0.0), Criteria(7.0, 5.0));
+        var catalog = new CompressorCatalog(Array.Empty<CompressorMachine>());
+        var costs = new AnnualStationCostModel(2.0, 1e5, 1e-8, 30e6);
+
+        StationPlan best = AnalyticPlanner().Plan(problem, new MinimumAnnualCostPlacement(new[] { 0, 1 }, catalog, costs));
+
+        Assert.Empty(best.Stations);
+        Assert.Equal(Power.Zero, best.TotalShaftPower);
+        Assert.Equal(spacing, best.AnnualCost!.Total, 1e-6);
+        Assert.Equal(System.Math.Sqrt(37e12), best.DeliveryPressure.Pascals, 1.0);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AnnualStationCostModel(2.0, 1e5, -1e-8, 30e6));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AnnualStationCostModel(2.0, 1e5, 1e-8, 32e6));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void CandidateSitePlacement_ShouldMatchExhaustiveFlatRouteSearch(bool minimiseCost)
+    {
+        double spacing = (49e12 - 25e12) / K;
+        double routeLength = 1.8 * spacing;
+        double[] sites = { 0.4 * spacing, 0.5 * spacing, 1.1 * spacing };
+        double[] options = { 0.0, 6.8e6, 7.0e6 }; // Zero represents skipping the site in the exhaustive search.
+        StationPlanningProblem problem = Problem(Straight(routeLength, 0.0), Criteria(7.0, 5.0));
+        CompressorMachine machine = PlacementMachine("A", 0.8, minimumRatio: 1.0);
+        var catalog = new CompressorCatalog(new[] { machine });
+        var costs = new AnnualStationCostModel(2.0, 5e5, 1e-8, 30e6);
+        var method = new CandidateSitePlacement(sites.Reverse().Select(x => Length.FromMeters(x)),
+            options.Skip(1).Select(p => Pressure.FromPascals(p)), catalog, minimiseCost ? costs : null);
+
+        double Score(double[] choices)
+        {
+            double previous = 0.0;
+            double pressureSquared = 49e12;
+            double watts = 0.0;
+            int count = 0;
+
+            for (int i = 0; i < choices.Length; i++)
+            {
+                double discharge = choices[i];
+                if (discharge == 0.0)
+                {
+                    continue;
+                }
+
+                double suctionSquared = pressureSquared - K * (sites[i] - previous);
+                if (suctionSquared < 25e12 || suctionSquared >= discharge * discharge)
+                {
+                    return double.PositiveInfinity;
+                }
+
+                watts += (double)machine.Station.Compress(Pressure.FromPascals(System.Math.Sqrt(suctionSquared)),
+                    T, Pressure.FromPascals(discharge), Flow).ShaftPower.Watts;
+                pressureSquared = discharge * discharge;
+                previous = sites[i];
+                count++;
+            }
+
+            if (pressureSquared - K * (routeLength - previous) < 25e12)
+            {
+                return double.PositiveInfinity;
+            }
+
+            return minimiseCost ? 2.0 * routeLength + count * 5e5 + watts * 30e6 * 1e-8 : watts;
+        }
+
+        double expected = (from first in options from second in options from third in options
+                           select Score(new[] { first, second, third })).Min();
+        StationPlan plan = AnalyticPlanner().Plan(problem, method);
+        double actual = minimiseCost ? plan.AnnualCost!.Total : (double)plan.TotalShaftPower!.Value.Watts;
+
+        Assert.Equal(expected, actual, 1e-3);
+        Assert.InRange(plan.StationCount, 2, 3);
+        Assert.All(plan.Stations, station =>
+        {
+            Assert.Contains(station.Chainage.Meters, sites);
+            Assert.Contains(station.DischargePressure.Pascals, options);
+            Assert.Same(machine, station.Equipment!.Machine);
+        });
+        Assert.True(plan.DeliveryPressure.Pascals >= 5e6 - 1.0);
+    }
+
+    [Fact]
+    public void CandidateSitePlacement_ShouldReportAnInfeasibleGridAndHandleNoStations()
+    {
+        double spacing = (49e12 - 25e12) / K;
+        var catalog = new CompressorCatalog(new[] { PlacementMachine("A", 0.8, minimumRatio: 1.0) });
+        var method = new CandidateSitePlacement(new[] { Length.FromMeters(1.1 * spacing) },
+            new[] { Pressure.FromMegapascals(6.0) }, catalog);
+        CompressorStationPlanner planner = AnalyticPlanner();
+
+        Assert.Throws<StationPlacementInfeasibleException>(() => planner.Plan(
+            Problem(Straight(1.8 * spacing, 0.0), Criteria(7.0, 5.0)), method));
+
+        var noSites = new CandidateSitePlacement(Array.Empty<Length>(), Array.Empty<Pressure>(), catalog);
+        StationPlan plan = planner.Plan(Problem(Straight(0.5 * spacing, 0.0), Criteria(7.0, 5.0)), noSites);
+        Assert.Empty(plan.Stations);
+        Assert.Equal(Power.Zero, plan.TotalShaftPower);
+        Assert.Equal(System.Math.Sqrt(37e12), plan.DeliveryPressure.Pascals, 1.0);
     }
 
     [Fact]

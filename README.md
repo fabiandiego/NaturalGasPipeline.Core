@@ -9,7 +9,7 @@ The engine answers, in this order:
 1. What gas do I have? (composition → properties)
 2. What pressure loss will I have from A to B, from friction, elevation and distance? (pipe segments)
 3. How many compressor stations do I need, and how far apart? (station planning)
-4. What will each station be like, and how much energy will it use? (stations; real consumption awaits the machinery library)
+4. What will each station be like, and how much power will it use? (station duty and shaft power for the selected equipment)
 
 Project status, decisions and references: [`docs/STATUS.md`](docs/STATUS.md).
 
@@ -52,6 +52,7 @@ src/
   NaturalGasPipeline.Compression     → Core, Thermodynamics
     CompressorStage: isentropic or polytropic power, discharge T, mean Z
     CompressorStation: N stages with equal ratios and optional intercooling
+    CompressorCatalog: shaft-power selection from documented machine duties
   NaturalGasPipeline.Network         → all of the above
     ISegmentModel: SI isothermal solver or any flow equation, in mass flow;
                    results split ΔP into friction and elevation parts
@@ -61,11 +62,11 @@ src/
     GasNetwork + NetworkSolver: networks with fixed-pressure or fixed-flow nodes,
                   loops and flow reversal (nodal method, Newton)
     CompressorStationPlanner: station placement on a terrain profile
-                  (method 1 maximum spacing, method 2 equal ratios,
-                  station count vs power, layout evaluation)
+                  (maximum spacing, equal ratios, local minimum shaft power,
+                  annual cost, discrete candidate sites, layout evaluation)
   NaturalGasPipeline.Mechanics       → Core   PENDING REVIEW, see docs/MECHANICS_REVIEW.md
     SteelPipeDesign: design pressure P = (2·S·t/D)·F·E·T (gauge), required wall,
-                  hoop stress, %SMYS, gauge ↔ absolute
+                  hoop stress, %SMYS, gauge ↔ absolute, tested-segment MAOP
     DesignFactors / ApiLinePipeGrades: F by location class, E by seam,
                   T by temperature, API 5L SMYS
 tests/

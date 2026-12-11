@@ -11,6 +11,19 @@ in each CI run (annotation "Mechanics pending review") and fails if the set of
 open items in the code differs from its `ExpectedOpenItems` list, so this file,
 the attributes and that list must be updated together.
 
+## Reference editions
+
+- **Design review:** ASME B31.8-2025, the edition currently listed by ASME for gas
+  transmission and distribution piping systems. [ASME edition listing](https://www.asme.org/codes-standards/find-codes-standards/b31-8-gas-transmission-distribution-piping-systems)
+- **Line pipe:** API Specification 5L, 46th edition (April 2018), including
+  Errata 1 (May 2018), PSL 2, with SI SMYS values. PSL 2 is the simulator's basis for
+  high-pressure steel transmission. It is also required by the U.S. alternative
+  MAOP provisions. [API edition listing](https://www.api.org/products-and-services/standards/important-standards-announcements/standard-5l) · [49 CFR §192.112](https://www.law.cornell.edu/cfr/text/49/192.112)
+- **U.S. regulated cases:** 49 CFR §192.7 incorporates API 5L 46th edition with
+  Errata 1 and ASME B31.8-2018 for the sections it lists. Apply the edition and
+  conditions incorporated by the governing jurisdiction when using a regulatory
+  limit. [49 CFR §192.7](https://www.law.cornell.edu/cfr/text/49/192.7)
+
 ## What is implemented
 
 - Design pressure (gauge): `P = (2·S·t/D)·F·E·T` — `SteelPipeDesign.DesignPressureGauge`.
@@ -19,7 +32,13 @@ the attributes and that list must be updated together.
 - Hoop stress, %SMYS, D/t range warning and gauge ↔ absolute conversion — `SteelPipeDesign.Check`.
 - Factors: F by location class, E by seam, T by temperature (interpolated) — `DesignFactors`.
 - API 5L grade catalogue B…X80 — `ApiLinePipeGrades`.
-- Station planner: optional absolute MAOP in `StationPlanningCriteria`; every section is
+- Segment MAOP with a qualifying pressure test and supplied limits, in gauge pressure:
+  `SteelPipeDesign.MaximumAllowableOperatingPressureGauge` takes the lowest of the pipe
+  design pressure, test pressure divided by the applicable factor, component ratings
+  and any further applicable limit. See [49 CFR §192.619(a)](https://www.law.cornell.edu/cfr/text/49/192.619)
+  for an example of a rule that uses these limits.
+- Station planner: optional absolute MAOP in `StationPlanningCriteria`; convert the
+  established gauge limit with `SteelPipeDesign.ToAbsolute` using the relevant atmospheric pressure. Every section is
   checked at its inlet and every segment end, so pressure regained downhill is caught.
 
 ## Sources used
@@ -27,22 +46,31 @@ the attributes and that list must be updated together.
 | Source | Used for | Verified |
 |---|---|---|
 | US 49 CFR Part 192, §192.105, .107, .111, .113, .115 (ecfr.gov, read 2026-10-16) | Formula; F = 0.72/0.60/0.50/0.40; E table (API 5L rows); T table | Yes (public regulation) |
-| ASME B31.8 §841.1.1 and Tables 841.1.6-1/-2, 841.1.7-1, 841.1.8-1 | Same formula, code tables | **No** — paywalled |
+| ASME B31.8-2025, steel-pipe design formula and factor tables | Formula and code tables | **No** — publisher confirmed the edition, full text still needed |
 | Secondary web sources on B31.8 Class 1 Division 1 | F = 0.80 | **No** |
-| API 5L / ISO 3183 grade designations (L-number = SMYS in MPa) | SMYS catalogue | **No** — standard not consulted |
+| API 5L 46th edition with Errata 1, PSL 2, tensile requirements (SI) | SMYS catalogue | **No** — edition and basis selected, tensile table still needed |
+| Shashi Menon, *Gas Pipeline Hydraulics*, CED course P06-001, printed pp. 58–61 | Eq. (5.4) and examples 15–16; uses the US-customary SMYS and DOT location classes | Yes, for the equation and worked examples. [Course PDF](https://www.cedengineering.com/userfiles/P06-001%20-%20Gas%20Pipeline%20Hydraulics%20-%20US.pdf) |
+
+Example 15 gives 0.3205 in of wall for NPS 20, 1,200 psig, SMYS 52,000 psi
+and F = 0.72. Example 16 gives 1,575, 1,312.5, 1,093.75 and 875 psig for
+the four DOT classes, using NPS 16, 0.250 in wall and SMYS 70,000 psi. Both
+use E = T = 1. The tests reproduce the published results as pipe design values.
+For temperature derating, the implementation follows 49 CFR §192.115, which
+lists 0.933 at 350 °F, where Menon's Table 3 prints 0.033.
 
 ## Open items
 
 | Id | Item | What to check | Where |
 |---|---|---|---|
-| M-1 | Formula and factors against ASME B31.8 | Compare §841.1.1 and its tables (edition adopted by the course) with `DesignFactors`; reproduce one worked example (Menon, *Gas Pipeline Hydraulics*, pipe strength chapter, or course notes) as a test. | `SteelPipeDesign`, `SteelPipeDesignTests` |
-| M-2 | Class 1 Division 1, F = 0.80 | Confirm value and its condition (hydrostatic test level) in the adopted B31.8 edition, or remove the option. | `DesignFactors.BasicDesignFactor` |
-| M-3 | SMYS values | Decide SI (L245…L555) vs US-customary (35 000…80 000 psi, 0.2–1.7 % lower) according to the API 5L edition adopted; PSL1 vs PSL2. | `ApiLinePipeGrades` |
+| M-1 | Formula and factors against ASME B31.8 | Menon examples 15 and 16 reproduced. Compare the formula and factor tables in the adopted ASME edition with `DesignFactors`. | `SteelPipeDesign`, `SteelPipeDesignTests` |
+| M-2 | Class 1 Division 1, F = 0.80 | Confirm the value, applicability and test conditions in B31.8-2025. | `DesignFactors.BasicDesignFactor` |
+| M-3 | SMYS values | Verify L245…L555 against the minimum yield-strength entries of the API 5L 46th edition PSL 2 table in SI, including Errata 1. Use the actual pipe specification for a project. | `ApiLinePipeGrades` |
 
 ## Known limits (not review items, by design)
 
-- Design pressure ≠ MAOP: test pressure / class test factor, component ratings and
-  regulation also limit MAOP. Only the pipe-strength limit is computed.
+- The segment MAOP calculation requires the caller to select the applicable rule and
+  supply the qualifying test pressure, divisor, component ratings and any additional limits.
+  It covers tested segments with a test-pressure divisor and does not resolve regulatory exceptions.
 - Crossings, bridges, fabricated assemblies and station piping need a lower F
   (≤ 0.50 in stations, `DesignFactors.StationPipingDesignFactor`); the caller passes it.
 - Thin-wall Barlow with outside diameter; flagged when D/t < 20.

@@ -38,11 +38,12 @@ public sealed class LinePipeGrade
 ///
 /// The older US-customary X-grade values (X52 = 52 000 psi = 358.5 MPa,
 /// B = 35 000 psi = 241 MPa, X80 = 80 000 psi = 551.6 MPa) differ from the
-/// L-designation by 0.2–1.7 %. Which one applies depends on the API 5L
-/// edition the project adopts; review item M-3. A grade with any other SMYS
-/// can be built with the <see cref="LinePipeGrade"/> constructor.
+/// L-designation by 0.2–1.7 %. The simulator uses SI and targets API 5L
+/// 46th edition with Errata 1, PSL 2; the grade values still need to be
+/// checked against the tensile table (M-3). A grade with any other SMYS can
+/// be built with the <see cref="LinePipeGrade"/> constructor.
 /// </summary>
-[PendingReview("M-3", "SMYS taken from the L-designation (MPa); confirm against the adopted API 5L edition (PSL1/PSL2) and decide between SI and psi-based values.")]
+[PendingReview("M-3", "Check the SI catalogue SMYS values against the API 5L 46th edition PSL 2 tensile table, including Errata 1.")]
 public static class ApiLinePipeGrades
 {
     public static readonly LinePipeGrade B = new("L245 / B", Pressure.FromMegapascals(245.0));
