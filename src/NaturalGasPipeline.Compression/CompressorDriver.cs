@@ -1,3 +1,4 @@
+using NaturalGasPipeline.Thermodynamics;
 using UnitsNet;
 
 namespace NaturalGasPipeline.Compression;
@@ -34,6 +35,19 @@ public sealed class CompressorDriver
             throw new ArgumentOutOfRangeException(nameof(lowerHeatingValueJPerKg), "Fuel LHV must be positive and finite.");
 
         return new CompressorDriver(efficiency, lowerHeatingValueJPerKg);
+    }
+
+    /// <summary>
+    /// Steady gas turbine at the specified compressor shaft demand (W). Route all fuel
+    /// through the expander and indirect exhaust heater. Use a single dry gas phase
+    /// and an LHV efficiency valid at the conditioned fuel delivery temperature.
+    /// </summary>
+    public FuelRecoveryDuty EvaluateRecovery(Power shaftPower, GasMixture fuel, FuelRecoverySettings settings)
+    {
+        if (!_lowerHeatingValueJPerKg.HasValue)
+            throw new InvalidOperationException("Fuel recovery requires a gas turbine.");
+        if (settings is null) throw new ArgumentNullException(nameof(settings));
+        return settings.Calculate(Evaluate(shaftPower), (double)shaftPower.Watts, fuel);
     }
 
     /// <summary>

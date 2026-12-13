@@ -54,6 +54,7 @@ src/
     CompressorStation: N stages with equal ratios and optional intercooling
     CompressorCatalog: shaft-power selection from documented machine duties
     CompressorDriver: electrical input or LHV-based turbine input and fuel rate
+    FuelRecoverySettings: AGA8 turboexpansion and indirect exhaust heat recovery
   NaturalGasPipeline.Network         → all of the above
     ISegmentModel: SI isothermal solver or any flow equation, in mass flow;
                    results split ΔP into friction and elevation parts

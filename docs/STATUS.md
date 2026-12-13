@@ -209,6 +209,37 @@ Sum shaft loads only for identical driver assumptions. Evaluate differing drives
 separately. Zero demand means off. This post-processing excludes idle and auxiliary
 loads and does not change hydraulic mass flow, placement or annual cost.
 
+### Fuel conditioning and useful output (phase 3)
+
+Use `CompressorDriver.GasTurbine(...).EvaluateRecovery(shaftPower, fuel, settings)`.
+All fuel expands before an indirect, constant-pressure heater. Supply absolute Pa,
+K, W/K and fractional efficiencies. Use dry gas and verify single-phase conditions
+independently. AGA8 DETAIL solves s₂ₛ = s₁ at fuel delivery pressure and
+h₂ = h₁ − ηₛ(h₁ − h₂ₛ). Expander export is molar flow times (h₁ − h₂) times
+mechanical efficiency. The solver flags states outside the AGA8 normal range.
+Equal pressures bypass expansion. A delivery target below outlet temperature
+requires a cooler and is rejected.
+
+Heater demand is molar flow times (h_target − h₂). The ideal heat recovery
+ceiling is the smallest of demand, exhaust capacity rate times allowable cooling
+and turbine LHV input less turbine shaft output. The stack floor must be at least
+the delivery target. Specify a higher floor for a positive temperature approach.
+External heat covers the remainder. Exhaust and fuel never mix. This is a
+steady energy budget without exchanger sizing, pressure losses or startup.
+
+Useful efficiency = (compressor shaft demand + exported power) / (fuel LHV
+input + external heat delivered). The baseline retains expansion and supplies
+all heat externally. Compare at the same fuel supply state, since the denominator
+excludes pressure exergy. This metric is not turbine efficiency. Fuel flow stays
+fixed at the specified conditioned turbine operating point. Pressure recovery is
+not credited a second time against shaft demand. A coupled pipeline withdrawal,
+driver maps and equipment-specific heat transfer remain open.
+
+Synthetic methane check in `FuelRecoveryTests`: 9 MW, 36%, 50 MJ/kg, 6 to
+4 MPa(a), 315 K, 80% isentropic and 96% mechanical, delivery 320 K, exhaust
+700 K, stack floor 420 K, 5 kW/K. At 0.5 kg/s the outlet is 289.17 K,
+export 22.26 kW and recoverable heat 38.48 kW. Stack temperature is 692.30 K.
+
 ## 7. Front end (Unity, separate repository)
 
 - Repository `fabiandiego/NaturalGasPipeline.Unity`, branch `main`: Unity 6000.3.10f1, UI Toolkit, C# 9; user manual in `docs/manual/` (PDF built by CI to branch `manual-pdf`).
