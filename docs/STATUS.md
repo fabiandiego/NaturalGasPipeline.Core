@@ -197,13 +197,17 @@ entry point. Supply a machine catalogue and the station count for
 `AnnualStationCostModel` for `MinimumAnnualCostPlacement`, or candidate
 chainages and discharge pressures for `CandidateSitePlacement`.
 
-Planned additions: candidate-site entry in Unity, driver type and fuel
-consumption for question 4.
+Unity's Pipeline tab accepts candidate chainages, an absolute discharge-pressure
+grid and a choice of shaft power or annual cost. The next machinery milestone
+is driver input power and fuel consumption for question 4. Verify electric
+input against shaft power divided by efficiency and fuel mass flow against
+thermal input divided by the specified heating value, using a consistent basis.
 
 ## 7. Front end (Unity, separate repository)
 
 - Repository `fabiandiego/NaturalGasPipeline.Unity`, branch `main`: Unity 6000.3.10f1, UI Toolkit, C# 9; user manual in `docs/manual/` (PDF built by CI to branch `manual-pdf`).
-- Implemented tabs, in workflow order: Fluid Definition → Pipeline Architecture Drafter → Hardware Drafter → Network Map 3D. The Fluid tab offers AGA8-DC92 DETAIL (default for pipeline gas) and a library of 17 published gas compositions.
+- Implemented tabs in workflow order: Fluid → Pipeline → Equipment → Map → Station Builder. Fluid offers AGA8-DC92 DETAIL (default for pipeline gas) and a library of 17 published gas compositions.
+- Station Builder uses Core's series solver for a single train. The Unity simulation bridge also balances two positive-flow trains between lossless headers. Both layouts accept a fixed mass flow and either inlet or outlet pressure. General compressor networks remain open.
 - Concept screens (artifact): tabs in workflow order — Fluid Definition → Pipeline Architecture Drafter → Hardware Drafter → Network Map 3D.
 - Default language English; Russian, Spanish, Arabic and Persian postponed (Arabic and Persian need right-to-left layout and glyph shaping).
 - Map: schematic horizontal scale over real terrain (DEM); lengths and elevations used by the engine come from the DEM.
@@ -214,7 +218,7 @@ consumption for question 4.
 
 ## 8. Open items and known issues
 
-- Mechanics review items M-1…M-3 (B31.8 tables and worked example, Class 1 Division 1, SMYS basis). The tested-segment MAOP calculation requires project-specific test and component data and any further applicable pressure limits.
+- Mechanics review items M-1…M-3 cover the adopted B31.8 formula and tables, Class 1 Division 1 conditions and the API 5L PSL 2 SMYS tables. Menon examples 15 and 16 are covered by tests. The tested-segment MAOP calculation requires project-specific test and component data and any further applicable pressure limits.
 - Machinery library — supply compressor catalogue data and add drivers and fuel consumption for question 4.
 - Heating value (ISO 6976) is needed if drivers are gas turbines (previously parked as "PCS").
 - Non-isothermal pipe flow; compressors and regulators inside networks; GasLib validation.

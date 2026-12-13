@@ -15,14 +15,15 @@ the attributes and that list must be updated together.
 
 - **Design review:** ASME B31.8-2025, the edition currently listed by ASME for gas
   transmission and distribution piping systems. [ASME edition listing](https://www.asme.org/codes-standards/find-codes-standards/b31-8-gas-transmission-distribution-piping-systems)
-- **Line pipe:** API Specification 5L, 46th edition (April 2018), including
-  Errata 1 (May 2018), PSL 2, with SI SMYS values. PSL 2 is the simulator's basis for
-  high-pressure steel transmission. It is also required by the U.S. alternative
-  MAOP provisions. [API edition listing](https://www.api.org/products-and-services/standards/important-standards-announcements/standard-5l) · [49 CFR §192.112](https://www.law.cornell.edu/cfr/text/49/192.112)
-- **U.S. regulated cases:** 49 CFR §192.7 incorporates API 5L 46th edition with
-  Errata 1 and ASME B31.8-2018 for the sections it lists. Apply the edition and
-  conditions incorporated by the governing jurisdiction when using a regulatory
-  limit. [49 CFR §192.7](https://www.law.cornell.edu/cfr/text/49/192.7)
+- **New line-pipe procurement review:** API Specification 5L, 47th edition,
+  announced June 2, 2026. Use PSL 2 and SI SMYS as the review basis for high-pressure
+  steel transmission. The simulator's existing SI catalogue remains under review
+  against the tensile tables. [API 47th edition announcement](https://www.api.org/products-and-services/standards/important-standards-announcements/api-announces-47th-edition-of-foundational-line-pipe-standard-5l)
+- **U.S. regulated cases:** 49 CFR §192.7 incorporates API 5L 46th edition (April
+  2018) with Errata 1 (May 2018), and ASME B31.8-2018 for the sections it lists.
+  Section 192.112 requires PSL 2 for pipe under its alternative MAOP provisions.
+  Apply the edition and conditions incorporated by the governing jurisdiction.
+  [49 CFR §192.7](https://www.law.cornell.edu/cfr/text/49/192.7) · [49 CFR §192.112](https://www.law.cornell.edu/cfr/text/49/192.112)
 
 ## What is implemented
 
@@ -48,7 +49,7 @@ the attributes and that list must be updated together.
 | US 49 CFR Part 192, §192.105, .107, .111, .113, .115 (ecfr.gov, read 2026-10-16) | Formula; F = 0.72/0.60/0.50/0.40; E table (API 5L rows); T table | Yes (public regulation) |
 | ASME B31.8-2025, steel-pipe design formula and factor tables | Formula and code tables | **No** — publisher confirmed the edition, full text still needed |
 | Secondary web sources on B31.8 Class 1 Division 1 | F = 0.80 | **No** |
-| API 5L 46th edition with Errata 1, PSL 2, tensile requirements (SI) | SMYS catalogue | **No** — edition and basis selected, tensile table still needed |
+| API 5L 47th edition and 46th edition with Errata 1, PSL 2 tensile requirements (SI) | SMYS catalogue, including the U.S. incorporated edition | **No** — publisher confirmed the 47th edition, tensile tables still needed |
 | Shashi Menon, *Gas Pipeline Hydraulics*, CED course P06-001, printed pp. 58–61 | Eq. (5.4) and examples 15–16; uses the US-customary SMYS and DOT location classes | Yes, for the equation and worked examples. [Course PDF](https://www.cedengineering.com/userfiles/P06-001%20-%20Gas%20Pipeline%20Hydraulics%20-%20US.pdf) |
 
 Example 15 gives 0.3205 in of wall for NPS 20, 1,200 psig, SMYS 52,000 psi
@@ -64,7 +65,7 @@ lists 0.933 at 350 °F, where Menon's Table 3 prints 0.033.
 |---|---|---|---|
 | M-1 | Formula and factors against ASME B31.8 | Menon examples 15 and 16 reproduced. Compare the formula and factor tables in the adopted ASME edition with `DesignFactors`. | `SteelPipeDesign`, `SteelPipeDesignTests` |
 | M-2 | Class 1 Division 1, F = 0.80 | Confirm the value, applicability and test conditions in B31.8-2025. | `DesignFactors.BasicDesignFactor` |
-| M-3 | SMYS values | Verify L245…L555 against the minimum yield-strength entries of the API 5L 46th edition PSL 2 table in SI, including Errata 1. Use the actual pipe specification for a project. | `ApiLinePipeGrades` |
+| M-3 | SMYS values | Verify L245…L555 against the PSL 2 minimum yield strengths in SI in the API 5L 47th edition and in the 46th edition with Errata 1. Check the grade and delivery condition against the project's pipe specification. | `ApiLinePipeGrades` |
 
 ## Known limits (not review items, by design)
 
