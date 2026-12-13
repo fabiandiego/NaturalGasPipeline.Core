@@ -18,7 +18,7 @@ The software answers, in this order:
 | 1 | What gas do I have? | Fluid Definition | Done: composition, Z correlations and EOS, viscosity, standard conditions |
 | 2 | From A to B, what pressure loss from friction, elevation and distance? | Pipe segment | Done: isothermal solver, flow equations, terrain profiles, ΔP split into friction and elevation |
 | 3 | How many compressor stations, and how far apart? | Station planning | Methods 1–5 implemented in Core. Methods 3–5 take documented project inputs (§6). |
-| 4 | What will each station be like, and how much power will it use? | Station (node) | Isentropic and catalogue-based shaft power. Driver and fuel models are open. |
+| 4 | What will each station be like, and how much power will it use? | Station (node) | Isentropic and catalogue-based shaft power. Electric input and gas turbine fuel demand at specified efficiency are available. |
 
 Later: pressure reduction (decompression) stations and storage.
 
@@ -198,10 +198,16 @@ entry point. Supply a machine catalogue and the station count for
 chainages and discharge pressures for `CandidateSitePlacement`.
 
 Unity's Pipeline tab accepts candidate chainages, an absolute discharge-pressure
-grid and a choice of shaft power or annual cost. The next machinery milestone
-is driver input power and fuel consumption for question 4. Verify electric
-input against shaft power divided by efficiency and fuel mass flow against
-thermal input divided by the specified heating value, using a consistent basis.
+grid and a choice of shaft power or annual cost. For question 4, pass actual shaft demand (W) to
+`CompressorDriver.Electric(efficiency).Evaluate(shaftPower)` or
+`CompressorDriver.GasTurbine(efficiency, lowerHeatingValueJPerKg).Evaluate(shaftPower)`.
+Efficiency is a fraction in (0, 1]. Input power is shaft power divided by driver
+efficiency. Turbine fuel flow (kg/s) is thermal input (W) divided by the specified
+fuel LHV (J/kg). Use LHV-based efficiency throughout. For example, 9 MW shaft at
+0.375 efficiency with 48 MJ/kg requires 24 MW thermal and 0.5 kg/s of fuel.
+Sum shaft loads only for identical driver assumptions. Evaluate differing drives
+separately. Zero demand means off. This post-processing excludes idle and auxiliary
+loads and does not change hydraulic mass flow, placement or annual cost.
 
 ## 7. Front end (Unity, separate repository)
 
@@ -219,8 +225,8 @@ thermal input divided by the specified heating value, using a consistent basis.
 ## 8. Open items and known issues
 
 - Mechanics review items M-1…M-3 cover the adopted B31.8 formula and tables, Class 1 Division 1 conditions and the API 5L PSL 2 SMYS tables. Menon examples 15 and 16 are covered by tests. The tested-segment MAOP calculation requires project-specific test and component data and any further applicable pressure limits.
-- Machinery library — supply compressor catalogue data and add drivers and fuel consumption for question 4.
-- Heating value (ISO 6976) is needed if drivers are gas turbines (previously parked as "PCS").
+- Machinery library — supply documented machine data and part-load driver curves.
+- Composition-based heating value (ISO 6976) remains open. Turbines currently require an explicit fuel LHV.
 - Non-isothermal pipe flow; compressors and regulators inside networks; GasLib validation.
 - Removed 2026-10-05 (owner's decision): `Unity Gas Pipeline Simulator_tester/`, a legacy stub superseded by the Correlations project.
 - CI uses actions targeting Node.js 20 (deprecated; works, update when convenient).
