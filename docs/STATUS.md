@@ -240,6 +240,13 @@ Synthetic methane check in `FuelRecoveryTests`: 9 MW, 36%, 50 MJ/kg, 6 to
 700 K, stack floor 420 K, 5 kW/K. At 0.5 kg/s the outlet is 289.17 K,
 export 22.26 kW and recoverable heat 38.48 kW. Stack temperature is 692.30 K.
 
+### Phase 4 — finite exchanger
+
+See [pressure budget, sizing and verification](FUEL_EXCHANGER.md). Attach a
+`FuelExchanger` using `settings.WithExchanger(unit)` to specify the minimum
+turbine delivery pressure and account for the fuel-side loss. The original
+phase 3 calculation remains available without equipment data.
+
 ## 7. Front end (Unity, separate repository)
 
 - Repository `fabiandiego/NaturalGasPipeline.Unity`, branch `main`: Unity 6000.3.10f1, UI Toolkit, C# 9; user manual in `docs/manual/` (PDF built by CI to branch `manual-pdf`).

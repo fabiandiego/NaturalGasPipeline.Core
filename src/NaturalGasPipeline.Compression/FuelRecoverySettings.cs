@@ -9,11 +9,18 @@ namespace NaturalGasPipeline.Compression;
 /// this duty. The stack floor must be at least the fuel delivery target.
 /// Assumes dry single-phase gas throughout. No phase or hydrate prediction.
 /// </summary>
-public sealed record FuelRecoverySettings(
+public sealed partial record FuelRecoverySettings(
     double InletPressurePa, double OutletPressurePa, double InletTemperatureK,
     double IsentropicEfficiency, double MechanicalEfficiency, double TargetTemperatureK,
     double ExhaustTemperatureK, double MinimumStackTemperatureK, double ExhaustCapacityRateWPerK)
 {
+    /// <summary>Optional finite heater. OutletPressurePa is the minimum turbine delivery pressure (Pa absolute).</summary>
+    public FuelExchanger? Exchanger { get; init; }
+
+    /// <summary>Attach a finite heater without changing the original settings or the delivery pressure (Pa).</summary>
+    public FuelRecoverySettings WithExchanger(FuelExchanger exchanger) =>
+        this with { Exchanger = exchanger ?? throw new ArgumentNullException(nameof(exchanger)) };
+
     /// <summary>Balance a gas driver (W, kg/s) with exported shaft work and heat rates in W.</summary>
     internal FuelRecoveryDuty Calculate(DriverDuty driver, double shaftW, GasMixture fuel)
     {
@@ -25,17 +32,24 @@ public sealed record FuelRecoverySettings(
         double idealK = InletTemperatureK;
         double outletK = InletTemperatureK;
         double drop = 0;
-        if (OutletPressurePa < InletPressurePa)
+        Exchanger?.Validate();
+        double dischargePa = OutletPressurePa + (Exchanger?.FuelPressureDropPa ?? 0);
+        if (dischargePa > InletPressurePa)
+            throw new ArgumentException("Fuel supply cannot meet minimum turbine pressure plus exchanger loss.");
+        if (dischargePa < InletPressurePa)
         {
-            idealK = Solve(model, inlet.Entropy, InletTemperatureK, entropy: true);
-            double idealH = State(model, idealK, OutletPressurePa).Enthalpy;
+            idealK = Solve(model, dischargePa, inlet.Entropy, InletTemperatureK, entropy: true);
+            double idealH = State(model, idealK, dischargePa).Enthalpy;
             drop = IsentropicEfficiency * (inlet.Enthalpy - idealH);
             if (drop < 0) throw new InvalidOperationException("Negative expansion work. Check fuel states.");
-            outletK = Solve(model, inlet.Enthalpy - drop, idealK, entropy: false);
+            outletK = Solve(model, dischargePa, inlet.Enthalpy - drop, idealK, entropy: false);
         }
 
-        if (TargetTemperatureK < outletK - 1e-7)
-            throw new ArgumentException("Fuel target below expander outlet requires cooling.");
+        // The specified fuel-side loss is lumped upstream of the isobaric core.
+        double heaterInK = dischargePa == OutletPressurePa ? outletK :
+            Solve(model, OutletPressurePa, inlet.Enthalpy - drop, outletK, entropy: false);
+        if (TargetTemperatureK < heaterInK - 1e-7)
+            throw new ArgumentException("Fuel target below heater inlet requires cooling.");
         double targetH = State(model, TargetTemperatureK, OutletPressurePa).Enthalpy;
         double molPerS = driver.FuelMassFlow.KilogramsPerSecond * 1000 / inlet.MolarMassGramsPerMole;
         double exported = molPerS * drop * MechanicalEfficiency;
@@ -44,6 +58,12 @@ public sealed record FuelRecoverySettings(
         double available = ExhaustCapacityRateWPerK * (ExhaustTemperatureK - MinimumStackTemperatureK);
         // Never credit more heat than the stack permits or the turbine rejects.
         double recovered = Math.Min(demand, Math.Min(available, Math.Max(0, input - shaftW)));
+        FuelExchangerDuty? exchangerDuty = null;
+        if (Exchanger is { } unit)
+        {
+            (recovered, exchangerDuty) = RateHeater(unit, model, dischargePa, heaterInK,
+                inlet.Enthalpy - drop, molPerS, demand, recovered);
+        }
         double trim = demand - recovered;
         double stack = ExhaustCapacityRateWPerK == 0 ? ExhaustTemperatureK :
             ExhaustTemperatureK - recovered / ExhaustCapacityRateWPerK;
@@ -53,24 +73,24 @@ public sealed record FuelRecoverySettings(
 
         bool outside = !model.CompositionWithinNormalRange(out _) ||
             InletPressurePa > Aga8DetailModel.NormalRangeMaximumPressurePascals ||
-            new[] { InletTemperatureK, idealK, outletK, TargetTemperatureK }.Any(t =>
+            new[] { InletTemperatureK, idealK, outletK, heaterInK, TargetTemperatureK }.Any(t =>
                 t < Aga8DetailModel.NormalRangeMinimumTemperatureKelvins ||
                 t > Aga8DetailModel.NormalRangeMaximumTemperatureKelvins);
         return new FuelRecoveryDuty(driver, outletK, exported, recovered, trim, stack,
             input == 0 ? 0 : useful / (input + trim),
-            input == 0 ? 0 : useful / (input + demand), outside);
+            input == 0 ? 0 : useful / (input + demand), outside) { Exchanger = exchangerDuty };
     }
 
     /// <summary>
-    /// Invert AGA8 entropy (J/mol/K) or enthalpy (J/mol) at fixed outlet pressure.
+    /// Invert AGA8 entropy (J/mol/K) or enthalpy (J/mol) at fixed absolute pressure (Pa).
     /// Newton slopes are Cp/T or Cp. Limit each temperature step to 5% to follow
     /// the stable gas branch. Return K only on convergence.
     /// </summary>
-    private double Solve(Aga8DetailModel model, double target, double t, bool entropy)
+    private static double Solve(Aga8DetailModel model, double pressurePa, double target, double t, bool entropy)
     {
         for (int i = 0; i < 80; i++)
         {
-            var state = State(model, t, OutletPressurePa);
+            var state = State(model, t, pressurePa);
             double step = entropy ? (target - state.Entropy) * t / state.Cp :
                 (target - state.Enthalpy) / state.Cp;
             if (Math.Abs(step) <= 1e-9) return t;
@@ -123,4 +143,7 @@ public sealed record FuelRecoverySettings(
 /// </summary>
 public sealed record FuelRecoveryDuty(DriverDuty Driver, double OutletTemperatureK, double ExpanderPowerW,
     double RecoveredHeatW, double ExternalHeatW, double StackTemperatureK, double UsefulEfficiency,
-    double BaselineEfficiency, bool OutsideNormalRange);
+    double BaselineEfficiency, bool OutsideNormalRange)
+{
+    public FuelExchangerDuty? Exchanger { get; init; }
+}
