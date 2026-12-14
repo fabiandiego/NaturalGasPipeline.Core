@@ -36,7 +36,7 @@ public sealed partial record FuelRecoverySettings
     /// along the fuel stream with AGA8 Cp and constant exhaust capacity rate.
     /// The stack floor at or above the fuel target prevents a temperature cross.
     /// </summary>
-    private (double Watts, FuelExchangerDuty Duty) RateHeater(FuelExchanger unit, Aga8DetailModel model,
+    internal (double Watts, FuelExchangerDuty Duty) RateHeater(FuelExchanger unit, Aga8DetailModel model,
         double dischargePa, double inletK, double inletH, double molPerS, double demandW, double limitW)
     {
         if (!double.IsFinite(demandW)) throw new OverflowException("Nonfinite fuel heating demand.");

@@ -1,7 +1,7 @@
 # Station design roadmap
 
 Decision of 2026-12-14. The [connected station](STATION_GRAPH.md) is the
-phase 5 baseline. The milestones below describe future work.
+phase 5 baseline. See the [phase 6 study](FUEL_STUDY.md) for implemented scope and limits. Phases 7–12 are planned.
 
 ## Engineering workflow
 

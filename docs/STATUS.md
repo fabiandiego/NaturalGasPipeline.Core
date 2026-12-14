@@ -1,5 +1,7 @@
 # NaturalGasPipeline — Project status
 
+**Phase 6 design study · 2026-12-14** — [models, verification and limits](FUEL_STUDY.md).
+
 See the [station design roadmap](ROADMAP.md) for phases 6–12 and the catalogue-independent design workflow.
 
 **Version 2.2 — 2026-10-16** (Mechanics module, pending review; see [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md)). Version 2.1 — 2026-10-15. Version 2.0 (2026-10-05) superseded the Spanish "Diagnóstico del motor" (v1, 2026-10-04).
@@ -266,7 +268,7 @@ phase 3 calculation remains available without equipment data.
 
 - Mechanics review items M-1…M-3 cover the adopted B31.8 formula and tables, Class 1 Division 1 conditions and the API 5L PSL 2 SMYS tables. Menon examples 15 and 16 are covered by tests. The tested-segment MAOP calculation requires project-specific test and component data and any further applicable pressure limits.
 - Machinery library — supply documented machine data and part-load driver curves.
-- Composition-based heating value (ISO 6976) remains open. Turbines currently require an explicit fuel LHV.
+- [Phase 6](FUEL_STUDY.md) calculates dry heating values, screens phases and compares six fuel designs. Mixture measurements, project interaction parameters and turbine performance evidence remain open.
 - Non-isothermal pipe flow; compressors and regulators inside networks; GasLib validation.
 - Removed 2026-10-05 (owner's decision): `Unity Gas Pipeline Simulator_tester/`, a legacy stub superseded by the Correlations project.
 - CI uses actions targeting Node.js 20 (deprecated; works, update when convenient).

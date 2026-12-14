@@ -86,7 +86,7 @@ public sealed partial record FuelRecoverySettings(
     /// Newton slopes are Cp/T or Cp. Limit each temperature step to 5% to follow
     /// the stable gas branch. Return K only on convergence.
     /// </summary>
-    private static double Solve(Aga8DetailModel model, double pressurePa, double target, double t, bool entropy)
+    internal static double Solve(Aga8DetailModel model, double pressurePa, double target, double t, bool entropy)
     {
         for (int i = 0; i < 80; i++)
         {
@@ -100,7 +100,7 @@ public sealed partial record FuelRecoverySettings(
     }
 
     /// <summary>Stable gas state at K and Pa absolute. AGA8 uses kPa and molar SI properties.</summary>
-    private static Aga8Properties State(Aga8DetailModel model, double t, double p)
+    internal static Aga8Properties State(Aga8DetailModel model, double t, double p)
     {
         var state = model.Properties(t, p / 1000);
         if (!(state.DPdD > 0 && state.Cp > 0 && state.Cv > 0 && state.DensityMolPerLitre > 0)
