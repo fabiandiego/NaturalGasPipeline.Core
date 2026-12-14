@@ -251,7 +251,7 @@ phase 3 calculation remains available without equipment data.
 
 - Repository `fabiandiego/NaturalGasPipeline.Unity`, branch `main`: Unity 6000.3.10f1, UI Toolkit, C# 9; user manual in `docs/manual/` (PDF built by CI to branch `manual-pdf`).
 - Implemented tabs in workflow order: Fluid → Pipeline → Equipment → Map → Station Builder. Fluid offers AGA8-DC92 DETAIL (default for pipeline gas) and a library of 17 published gas compositions.
-- Station Builder uses Core's series solver for a single train. The Unity simulation bridge also balances two positive-flow trains between lossless headers. Both layouts accept a fixed mass flow and either inlet or outlet pressure. General compressor networks remain open.
+- Station Builder uses the [phase 5 station graph](STATION_GRAPH.md) for a series train or two parallel trains and a suction fuel branch. See the connected station example with R1 in Unity and Dashboard.
 - Concept screens (artifact): tabs in workflow order — Fluid Definition → Pipeline Architecture Drafter → Hardware Drafter → Network Map 3D.
 - Default language English; Russian, Spanish, Arabic and Persian postponed (Arabic and Persian need right-to-left layout and glyph shaping).
 - Map: schematic horizontal scale over real terrain (DEM); lengths and elevations used by the engine come from the DEM.

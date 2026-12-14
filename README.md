@@ -60,6 +60,7 @@ src/
     ISegmentModel: SI isothermal solver or any flow equation, in mass flow;
                    results split ΔP into friction and elevation parts
     PipelineProfile: segments from a route profile (chainage, elevation) and subdivision
+    StationProcessGraph, ParallelStationTrains and StationEnergyCircuit: connected process and fuel equipment
     SeriesSystem: pipes, compressors and coolers in series (forward,
                   backward, or solving the mass flow)
     GasNetwork + NetworkSolver: networks with fixed-pressure or fixed-flow nodes,

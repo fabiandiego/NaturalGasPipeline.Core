@@ -24,7 +24,32 @@ public sealed record PipeElement(string Name, PipeSegment Segment, Temperature F
 /// temperature is the temperature arriving from upstream.
 /// </summary>
 public sealed record CompressorElement(string Name, CompressorStation Station, double PressureRatio)
-    : SystemElement(Name);
+    : SystemElement(Name)
+{
+    /// <summary>Available shaft power (W) at this duty. No automatic ISO derating.</summary>
+    public Power? MaximumShaftPower { get; init; }
+
+    /// <summary>Return a compressor package limited to the specified available shaft power (W).</summary>
+    public CompressorElement WithMaximumShaftPower(Power limit) => this with { MaximumShaftPower = limit };
+}
+
+/// <summary>Dry gas separator/filter or valve in its forward conducting state.</summary>
+public enum LossKind { Separator, Isolation, Check, Control }
+
+/// <summary>
+/// Isothermal, single-phase loss at the specified operating point. PressureDrop
+/// is a nonnegative differential (Pa) at the positive train flow (kg/s).
+/// No change of composition, gas removal, valve sizing or throttling temperature
+/// model. Solving from the outlet reverses the pressure march, not the flow.
+/// </summary>
+public sealed record PressureLossElement(string Name, Pressure PressureDrop, LossKind Kind)
+    : SystemElement(Name)
+{
+    public bool IsOpen { get; init; } = true;
+
+    /// <summary>A closed path is incompatible with a prescribed positive mass flow.</summary>
+    public PressureLossElement WithOpenState(bool isOpen) => this with { IsOpen = isOpen };
+}
 
 /// <summary>A cooler (e.g. station aftercooler): sets the outlet temperature, with an explicit pressure drop.</summary>
 public sealed record CoolerElement(string Name, Temperature OutletTemperature, Pressure PressureDrop)
@@ -35,7 +60,7 @@ public readonly record struct NodeState(string Name, Pressure Pressure, Temperat
 
 /// <summary>
 /// Elements in series carrying one mass flow (no branches): pipe segments,
-/// compressor stations and coolers. Solves
+/// compressor stations, coolers and dry-gas pressure losses. Solves
 /// - forward:  inlet pressure and mass flow → every node;
 /// - backward: outlet pressure and mass flow → every node (compressors at a
 ///             fixed ratio; temperatures do not depend on pressure in these
@@ -67,9 +92,18 @@ public sealed class SeriesSystem
                     throw new ArgumentException("Elements cannot be null.", nameof(elements));
                 case CompressorElement c when !double.IsFinite(c.PressureRatio) || c.PressureRatio < 1.0:
                     throw new ArgumentException($"{c.Name}: pressure ratio must be ≥ 1.", nameof(elements));
+                case CompressorElement c when c.MaximumShaftPower is Power limit &&
+                    (!double.IsFinite((double)limit.Watts) || limit.Watts <= 0):
+                    throw new ArgumentException($"{c.Name}: available shaft power must be positive and finite.", nameof(elements));
+                case PressureLossElement loss when !Enum.IsDefined(typeof(LossKind), loss.Kind):
+                    throw new ArgumentException($"{loss.Name}: unsupported pressure loss type.", nameof(elements));
+                case PressureLossElement loss when !loss.IsOpen:
+                    throw new ArgumentException($"{loss.Name}: a closed path cannot carry positive flow.", nameof(elements));
+                case PressureLossElement loss when !double.IsFinite(loss.PressureDrop.Pascals) || loss.PressureDrop.Pascals < 0:
+                    throw new ArgumentException($"{loss.Name}: pressure drop must be finite and nonnegative.", nameof(elements));
                 case CoolerElement k when !double.IsFinite(k.PressureDrop.Pascals) || k.PressureDrop.Pascals < 0.0:
                     throw new ArgumentException($"{k.Name}: pressure drop must be ≥ 0.", nameof(elements));
-                case PipeElement or CompressorElement or CoolerElement:
+                case PipeElement or CompressorElement or CoolerElement or PressureLossElement:
                     break;
                 default:
                     throw new ArgumentException($"Unsupported element type {e.GetType().Name}.", nameof(elements));
@@ -79,7 +113,12 @@ public sealed class SeriesSystem
 
     public IReadOnlyList<SystemElement> Elements => _elements;
 
-    public SeriesSolution SolveForward(Pressure inletPressure, Temperature inletTemperature, MassFlow massFlow)
+    /// <summary>Steady forward flow (kg/s &gt; 0) given absolute inlet pressure (Pa) and temperature (K).</summary>
+    public SeriesSolution SolveForward(Pressure inletPressure, Temperature inletTemperature, MassFlow massFlow) =>
+        SolveForward(inletPressure, inletTemperature, massFlow, enforceRatedPower: true);
+
+    private SeriesSolution SolveForward(Pressure inletPressure, Temperature inletTemperature, MassFlow massFlow,
+        bool enforceRatedPower)
     {
         RequirePositive(inletPressure.Pascals, nameof(inletPressure));
         IReadOnlyList<Temperature> temperatures = TemperatureProfile(inletTemperature);
@@ -96,15 +135,19 @@ public sealed class SeriesSystem
                 PipeElement p => Outlet(p.Model.SolveOutletPressure(p.Segment, p.FlowingTemperature, pressures[i], massFlow)),
                 CompressorElement c => Compress(c, pressures[i], temperatures[i], Pressure.FromPascals(pressures[i].Pascals * c.PressureRatio), massFlow),
                 CoolerElement k => Cool(k, pressures[i] - k.PressureDrop),
+                PressureLossElement loss when pressures[i] <= loss.PressureDrop =>
+                    throw new FlowCapacityExceededException($"{loss.Name}: pressure drop consumes the available absolute pressure."),
+                PressureLossElement loss => (pressures[i] - loss.PressureDrop, loss),
                 _ => throw new InvalidOperationException()
             };
 
             RequirePositive(pressures[i + 1].Pascals, $"pressure after {_elements[i].Name}");
         }
 
-        return Build(pressures, temperatures, results, massFlow);
+        return Build(pressures, temperatures, results, massFlow, enforceRatedPower);
     }
 
+    /// <summary>Steady forward flow (kg/s &gt; 0) given absolute outlet pressure (Pa) and inlet temperature (K).</summary>
     public SeriesSolution SolveBackward(Pressure outletPressure, Temperature inletTemperature, MassFlow massFlow)
     {
         RequirePositive(outletPressure.Pascals, nameof(outletPressure));
@@ -122,11 +165,12 @@ public sealed class SeriesSystem
                 PipeElement p => Inlet(p.Model.SolveInletPressure(p.Segment, p.FlowingTemperature, pressures[i + 1], massFlow)),
                 CompressorElement c => Suction(c, pressures[i + 1], temperatures[i], massFlow),
                 CoolerElement k => Cool(k, pressures[i + 1] + k.PressureDrop),
+                PressureLossElement loss => (pressures[i + 1] + loss.PressureDrop, loss),
                 _ => throw new InvalidOperationException()
             };
         }
 
-        return Build(pressures, temperatures, results, massFlow);
+        return Build(pressures, temperatures, results, massFlow, enforceRatedPower: true);
     }
 
     /// <summary>
@@ -148,7 +192,8 @@ public sealed class SeriesSystem
         {
             try
             {
-                return SolveForward(inletPressure, inletTemperature, MassFlow.FromKilogramsPerSecond(m))
+                // A power limit is a feasibility check, not a root of the pressure residual.
+                return SolveForward(inletPressure, inletTemperature, MassFlow.FromKilogramsPerSecond(m), enforceRatedPower: false)
                     .OutletPressure.Pascals - target;
             }
             catch (FlowCapacityExceededException)
@@ -205,6 +250,7 @@ public sealed class SeriesSystem
                 PipeElement p => p.FlowingTemperature,
                 CompressorElement c => StationDischargeTemperature(c, t[i]),
                 CoolerElement k => k.OutletTemperature,
+                PressureLossElement => t[i],
                 _ => throw new InvalidOperationException()
             };
         }
@@ -239,7 +285,8 @@ public sealed class SeriesSystem
 
     private static (Pressure, object) Cool(CoolerElement k, Pressure other) => (other, k);
 
-    private SeriesSolution Build(Pressure[] pressures, IReadOnlyList<Temperature> temperatures, object[] results, MassFlow massFlow)
+    private SeriesSolution Build(Pressure[] pressures, IReadOnlyList<Temperature> temperatures, object[] results,
+        MassFlow massFlow, bool enforceRatedPower)
     {
         var nodes = new List<NodeState>(pressures.Length)
         {
@@ -251,6 +298,13 @@ public sealed class SeriesSystem
         for (int i = 0; i < _elements.Count; i++)
         {
             nodes.Add(new NodeState($"After {_elements[i].Name}", pressures[i + 1], temperatures[i + 1]));
+
+            if (enforceRatedPower && _elements[i] is CompressorElement { MaximumShaftPower: Power limit } compressor &&
+                results[i] is CompressorStationResult duty && duty.ShaftPower > limit)
+            {
+                throw new FlowCapacityExceededException(
+                    $"{compressor.Name}: shaft demand {duty.ShaftPower.Watts:G8} W exceeds available {limit.Watts:G8} W.");
+            }
 
             if (_elements[i] is PipeElement p)
             {
@@ -296,7 +350,7 @@ public sealed record SeriesSolution
 
     /// <summary>
     /// One entry per element: <see cref="SegmentResult"/>, <see cref="CompressorStationResult"/>
-    /// or the <see cref="CoolerElement"/> itself.
+    /// or the <see cref="CoolerElement"/> or <see cref="PressureLossElement"/> itself.
     /// </summary>
     public required IReadOnlyList<object> ElementResults { get; init; }
 
