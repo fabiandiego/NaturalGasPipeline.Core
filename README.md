@@ -11,6 +11,8 @@ The engine answers, in this order:
 3. How many compressor stations do I need, and how far apart? (station planning)
 4. What will each station be like, and how much power will it use? (station duty and shaft power for the selected equipment)
 
+[Station design roadmap](docs/ROADMAP.md) · Design, selection and rating.
+
 Project status, decisions and references: [`docs/STATUS.md`](docs/STATUS.md).
 
 ## Structure

@@ -1,5 +1,7 @@
 # NaturalGasPipeline — Project status
 
+See the [station design roadmap](ROADMAP.md) for phases 6–12 and the catalogue-independent design workflow.
+
 **Version 2.2 — 2026-10-16** (Mechanics module, pending review; see [MECHANICS_REVIEW.md](MECHANICS_REVIEW.md)). Version 2.1 — 2026-10-15. Version 2.0 (2026-10-05) superseded the Spanish "Diagnóstico del motor" (v1, 2026-10-04).
 Repository: `fabiandiego/NaturalGasPipeline.Core`, branch `master`. All earlier work branches were merged (PR #1, 2026-10-07) and deleted.
 Build and tests: GitHub Actions on every push (netstandard2.1 + net8.0, all tests), and Visual Studio 2022 on the owner's machine (344 tests passed on 2026-10-05, before the station-planning work).
