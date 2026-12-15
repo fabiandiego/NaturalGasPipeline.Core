@@ -9,7 +9,21 @@ public sealed record DriveCriteria(double SpeedRatio = .68, double RadialRatio =
     double AxialRatio = .35, double HubRatio = .4, double ExitTipRatio = .65,
     double OpenFraction = .95, double MotorEfficiency = .96, double GearEfficiency = .98,
     double MotorFrequencyHz = 50, int PolePairs = 1, double? MainResistance = null,
-    double? RecoveryResistance = null);
+    double? RecoveryResistance = null)
+{
+    /// <summary>Maximum wheel operating frequency, rev/s.</summary>
+    public double? MaxWheelRevS { get; init; }
+    /// <summary>Maximum generator rotor frequency, rev/s, direct coupling only.</summary>
+    public double? MaxGeneratorRevS { get; init; }
+    /// <summary>Minimum inlet wheel diameter, m.</summary>
+    public double? MinWheelM { get; init; }
+    /// <summary>Minimum inlet blade height, m.</summary>
+    public double? MinBladeM { get; init; }
+    /// <summary>Running tip gap at the inlet, m. Requires MaxClearanceRatio.</summary>
+    public double? ClearanceM { get; init; }
+    /// <summary>Maximum gap divided by inlet blade height, dimensionless, between zero and one.</summary>
+    public double? MaxClearanceRatio { get; init; }
+}
 
 /// <summary>Positive exhaust flows in kg/s with equal parallel losses in Pa.</summary>
 public sealed record ExhaustSplit(double MainKgS, double RecoveryKgS, double DropPa);
@@ -77,8 +91,8 @@ public static class DriveDesign
         if (fuel == null || c == null || c.Error != null)
         {
             string reason = "Unavailable. " + (c?.Error ?? "No phase 6 case C.");
-            sheets.Add(new(turbine, Array.Empty<DesignValue>(), reason));
-            sheets.Add(new(wheel, Array.Empty<DesignValue>(), reason));
+            sheets.Add(new(turbine, Array.Empty<DesignValue>(), reason) { RequiresReview = true });
+            sheets.Add(new(wheel, Array.Empty<DesignValue>(), reason) { RequiresReview = true });
             return sheets;
         }
         void Add(string name, Func<EquipmentSheet> calculate)
@@ -92,7 +106,7 @@ public static class DriveDesign
             }
             catch (Exception e) when (e is ArithmeticException or ArgumentException or InvalidOperationException)
             {
-                sheets.Add(new(name, Array.Empty<DesignValue>(), "Unavailable. " + e.Message));
+                sheets.Add(new(name, Array.Empty<DesignValue>(), "Unavailable. " + e.Message) { RequiresReview = true });
             }
         }
         Add(turbine, () =>
@@ -241,7 +255,7 @@ public static class DriveDesign
         double diameter = exit / d.ExitTipRatio;
         double speed = u / (Math.PI * diameter);
         double height = c.FuelKgS / (a.rho * Math.PI * diameter * radial * d.OpenFraction);
-        return new(name, new DesignValue[]
+        var rows = new List<DesignValue>
         {
             new("Wheel / ideal speed", d.SpeedRatio, "1", "Assumption"),
             new("Ideal jet speed", c0, "m/s"), new("Inlet tip speed", u, "m/s"),
@@ -253,11 +267,65 @@ public static class DriveDesign
             new("Wheel diameter", diameter, "m"), new("Blade height", height, "m"),
             new("Exit tip diameter", exit, "m"), new("Exit hub diameter", exit * d.HubRatio, "m"),
             new("Wheel speed", speed, "rev/s"), new("Wheel torque", c.ExpanderW / (2 * Math.PI * speed), "N·m"),
-            new("Shaft output", c.ExpanderW, "W"), new("Direct generator output", c.ElectricW, "W"),
-            new("Required electrical rating", c.ElectricW * (1 + request.DriverMargin), "W"),
-            new("Wheel / synchronous speed", speed / synchronous, "1"),
-            new("Geared generator output", c.ElectricW * d.GearEfficiency, "W"),
             new("Delivery pressure", c.OutletPa - request.FuelLossPa, "Pa")
-        }, "Case C. Screen wheel speed, clearances and dry operation independently. Gross generator outputs exclude power electronics.");
+        };
+        var failures = new List<string>();
+        double? gapRatio = d.ClearanceM / height;
+        if (d.ClearanceM.HasValue != d.MaxClearanceRatio.HasValue || d.MaxClearanceRatio >= 1)
+            throw new ArgumentException("Supply running clearance and maximum gap/height together, with ratio below one.");
+
+        void Limit(string label, double? limit, string unit, bool violated)
+        {
+            if (limit is not double value) return;
+            if (!(value > 0 && double.IsFinite(value)))
+                throw new ArgumentException(label + " must be positive and finite.");
+            rows.Add(new(label, value, unit, "Limit"));
+            if (violated) failures.Add(label);
+        }
+        Limit("Maximum wheel speed", d.MaxWheelRevS, "rev/s", speed > d.MaxWheelRevS);
+        Limit("Minimum wheel diameter", d.MinWheelM, "m", diameter < d.MinWheelM);
+        Limit("Minimum blade height", d.MinBladeM, "m", height < d.MinBladeM);
+        Limit("Maximum gap / height", d.MaxClearanceRatio, "1", gapRatio > d.MaxClearanceRatio);
+        bool wheelRejected = failures.Count > 0;
+        Limit("Maximum direct generator speed", d.MaxGeneratorRevS, "rev/s", speed > d.MaxGeneratorRevS);
+        if (d.ClearanceM is double gap)
+        {
+            if (!(gap > 0 && double.IsFinite(gap)))
+                throw new ArgumentException("Running clearance must be positive and finite.");
+            rows.Add(new("Running clearance", gap, "m", "Assumption"));
+            rows.Add(new("Gap / height", gap / height, "1"));
+        }
+
+        // At fixed inlet triangle U = pi D n and D b is constant by continuity.
+        // Necessary bounds only. Changing D also changes exit relative Mach.
+        double minD = Math.Max(d.MinWheelM ?? 0, u / (Math.PI *
+            Math.Min(d.MaxWheelRevS ?? double.PositiveInfinity, d.MaxGeneratorRevS ?? double.PositiveInfinity)));
+        double minHeight = Math.Max(d.MinBladeM ?? 0, (d.ClearanceM / d.MaxClearanceRatio) ?? 0);
+        if (minD > 0) rows.Add(new("Required minimum inlet diameter", minD, "m"));
+        if (minHeight > 0)
+        {
+            double maxD = diameter * height / minHeight;
+            rows.Add(new("Maximum diameter from blade height", maxD, "m"));
+            if (failures.Count > 0 && (maxD < minD || maxD <= exit))
+                failures.Add("no diameter satisfies these limits at fixed inlet velocities and exit diameter");
+        }
+        if (!wheelRejected)
+        {
+            rows.Add(new("Shaft output", c.ExpanderW, "W"));
+            rows.Add(new("Wheel / synchronous speed", speed / synchronous, "1"));
+            rows.Add(new("Geared generator output", c.ElectricW * d.GearEfficiency, "W"));
+            if (failures.Count == 0)
+            {
+                rows.Add(new("Direct generator output", c.ElectricW, "W"));
+                rows.Add(new("Required electrical rating", c.ElectricW * (1 + request.DriverMargin), "W"));
+            }
+        }
+        bool complete = d.MaxWheelRevS.HasValue && d.MaxGeneratorRevS.HasValue &&
+            d.MinWheelM.HasValue && d.MinBladeM.HasValue && gapRatio.HasValue;
+        string status = failures.Count > 0
+            ? "Rejected " + (wheelRejected ? "wheel" : "direct coupling") + ". " + string.Join(", ", failures) + "."
+            : complete ? "Within supplied limits." : "Unverified. Missing wheel, clearance or direct drive limits.";
+        return new(name, rows, status + " Case C. Geared drive is unverified. Gross outputs exclude electronics.")
+            { RequiresReview = !complete || failures.Count > 0 };
     }
 }

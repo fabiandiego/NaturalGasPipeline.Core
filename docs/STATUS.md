@@ -1,6 +1,9 @@
 # NaturalGasPipeline — Project status
 
 **Phase 7 preliminary sizing** — [workflow, assumptions, equations and unresolved checks](EQUIPMENT_DESIGN.md).
+[HECC specific work cross-check](COMPRESSOR_REFERENCE.md) covers the thermodynamic integration.
+See [wheel and direct generator screening](DRIVE_DESIGN.md#wheel-and-direct-coupling-limits) before crediting recovery.
+
 
 **Phase 6 design study · 2026-12-14** — [models, verification and limits](FUEL_STUDY.md).
 

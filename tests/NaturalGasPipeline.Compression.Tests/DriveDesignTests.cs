@@ -71,4 +71,38 @@ public class DriveDesignTests
         Assert.True(V("Trim") >= 0);
         Assert.Equal(V("Recovery"),1150*(V("Recovery flow")+V("Main flow"))*(V("Hot inlet")-V("Mixed stack")),5);
     }
+
+    [Fact]
+    public void DirectAndWheelLimitsAreIndependentAndInclusive()
+    {
+        var gas = NaturalGasMixtures.TypicalNaturalGas;
+        var fuel = FuelStudy.Compare(gas, new FuelStudySettings(2e6, 7e6, 288.15, 4e6, 320) { AreaM2 = .2 });
+        EquipmentSheet Size(DriveCriteria criteria) => DriveDesign.Size(gas, Request, Duty, fuel, criteria)[2];
+        var basis = Size(new());
+        Assert.StartsWith("Unverified", basis.Note);
+        Assert.True(basis.RequiresReview);
+        double Get(string key) => basis.Values.Single(x => x.Label == key).Value;
+        double n = Get("Wheel speed"), h = Get("Blade height"), d = Get("Wheel diameter");
+        var limits = new DriveCriteria { MaxWheelRevS = n, MaxGeneratorRevS = n, MinWheelM = d,
+            MinBladeM = h, ClearanceM = h / 32, MaxClearanceRatio = 1.0 / 32 };
+        Assert.False(Size(limits).RequiresReview);
+        var geared = Size(limits with { MaxGeneratorRevS = n / 2 });
+        Assert.StartsWith("Rejected direct", geared.Note);
+        Assert.DoesNotContain(geared.Values, x => x.Label == "Direct generator output");
+        Assert.Contains(geared.Values, x => x.Label == "Geared generator output");
+        var slow = Size(limits with { MaxWheelRevS = n / 2 });
+        Assert.Contains("no diameter", slow.Note);
+        Assert.Equal(2 * d, slow.Values.Single(x => x.Label == "Required minimum inlet diameter").Value, 10);
+        foreach (var sheet in new[] { slow, Size(limits with { MinWheelM = 2*d }),
+            Size(limits with { MinBladeM = 2*h }), Size(limits with { ClearanceM = h/16 }) })
+        {
+            Assert.StartsWith("Rejected wheel", sheet.Note);
+            Assert.DoesNotContain(sheet.Values, x => x.Unit == "W");
+            Assert.True(sheet.RequiresReview);
+        }
+        foreach (var invalid in new[] { limits with { MaxWheelRevS = double.NaN },
+            limits with { MinWheelM = 0 }, limits with { ClearanceM = null },
+            limits with { MaxClearanceRatio = 1 }, limits with { ClearanceM = -1 } })
+            Assert.Empty(Size(invalid).Values);
+    }
 }

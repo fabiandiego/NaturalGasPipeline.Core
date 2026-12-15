@@ -75,7 +75,10 @@ public sealed record StageGeometry(double OpenFraction = .94, double HubEyeRatio
 public sealed record StageLosses(double Incidence, double Passage, double Diffusion, double Collector);
 
 public sealed record DesignValue(string Label, double Value, string Unit, string Kind = "Calculated");
-public sealed record EquipmentSheet(string Name, IReadOnlyList<DesignValue> Values, string Note);
+public sealed record EquipmentSheet(string Name, IReadOnlyList<DesignValue> Values, string Note)
+{
+    public bool RequiresReview { get; init; }
+}
 public sealed record DesignReport(DesignRequest Request, IReadOnlyList<CompressorOption> Candidates,
     CompressorOption? Selected, IReadOnlyList<EquipmentSheet> Sheets, IReadOnlyList<string> Warnings);
 
@@ -139,7 +142,15 @@ public static class EquipmentDesign
             if (fuel.Cases[2].Error is string error) warnings.Add("F6 C: " + error);
             if (fuel.Cases.Any(c => c.OutsideNormalRange)) warnings.Add("Fuel outside AGA8 normal range.");
         });
-        TrySection("Drive", () => sheets.AddRange(DriveDesign.Size(gas, request, selected, fuel)));
+        TrySection("Drive", () =>
+        {
+            foreach (var sheet in DriveDesign.Size(gas, request, selected, fuel))
+            {
+                sheets.Add(sheet);
+                if (sheet.RequiresReview)
+                    warnings.Add(sheet.Name + ": " + sheet.Note);
+            }
+        });
         TrySection("Auxiliaries", () => sheets.AddRange(AuxiliaryDesign.Size(gas, request, selected, fuel)));
         return new(request, cases.AsReadOnly(), selected, sheets.AsReadOnly(), warnings.AsReadOnly());
     }

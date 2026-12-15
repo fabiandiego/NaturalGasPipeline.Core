@@ -91,3 +91,28 @@ resistances and U for the actual flow regime before application.
 Run `dotnet test tests/NaturalGasPipeline.Compression.Tests -c Release --filter FullyQualifiedName~DriveDesignTests`.
 Tests check power and torque closure, electric and geared alternatives, pressure
 delivery, invalid wheel assumptions, unavailable fuel and the two-duct balance.
+
+## Wheel and direct coupling limits
+
+Supply operating limits in DriveCriteria. MaxWheelRevS and MaxGeneratorRevS
+use revolutions per second. MinWheelM and MinBladeM bound inlet diameter D
+and blade height b in metres. ClearanceM is a running inlet gap in metres
+and MaxClearanceRatio is the permitted gap divided by b, strictly between
+0 and 1. Supply both clearance fields or neither. Positive finite limits
+are inclusive. They are project inputs independent of any performance map.
+
+At fixed inlet velocities and density, D ≥ U/(π nmax) with the tighter
+of the wheel and direct generator speeds. Continuity fixes D b. Thus
+D ≤ D₀ b₀ / max(bmin, gap / ratio) when a height constraint exists.
+D must also exceed the exit tip diameter. These are necessary bounds.
+Changing D requires a new exit triangle, relative Mach and loss check.
+
+Missing limits leave a provisional output marked **Unverified**. A wheel
+violation retains required geometry, torque and pressure for diagnosis
+and suppresses output powers on the wheel sheet. A direct generator
+violation alone retains the geared estimate. Invalid inputs leave an
+unavailable sheet. The sheet flag RequiresReview propagates into the report.
+The independent F6 thermodynamic study and parallel exhaust calculation
+remain hypothetical. Do not book their export as a verified saving.
+A pass covers supplied bounds only. Verify overspeed, bearings, leakage,
+rotor dynamics, gearbox and generator separately.
