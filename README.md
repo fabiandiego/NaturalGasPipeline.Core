@@ -11,6 +11,8 @@ The engine answers, in this order:
 3. How many compressor stations do I need, and how far apart? (station planning)
 4. What will each station be like, and how much power will it use? (station duty and shaft power for the selected equipment)
 
+[Phase 7 equipment design](docs/EQUIPMENT_DESIGN.md) · Size a compressor train and its auxiliaries without a catalogue.
+
 [Phase 6 fuel design study](docs/FUEL_STUDY.md) · Compare throttling, expansion and exhaust heat recovery.
 
 [Station design roadmap](docs/ROADMAP.md) · Design, selection and rating.

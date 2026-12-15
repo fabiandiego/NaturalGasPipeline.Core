@@ -1,5 +1,7 @@
 # NaturalGasPipeline — Project status
 
+**Phase 7 preliminary sizing** — [workflow, assumptions, equations and unresolved checks](EQUIPMENT_DESIGN.md).
+
 **Phase 6 design study · 2026-12-14** — [models, verification and limits](FUEL_STUDY.md).
 
 See the [station design roadmap](ROADMAP.md) for phases 6–12 and the catalogue-independent design workflow.
