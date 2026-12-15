@@ -11,6 +11,10 @@ public sealed record DriveCriteria(double SpeedRatio = .68, double RadialRatio =
     double MotorFrequencyHz = 50, int PolePairs = 1, double? MainResistance = null,
     double? RecoveryResistance = null)
 {
+    /// <summary>Lower search bound for inward inlet velocity / inlet tip speed, dimensionless.</summary>
+    public double? MinRadialRatio { get; init; }
+    /// <summary>Lower search bound for exit tip / inlet diameter, dimensionless. Supply both bounds.</summary>
+    public double? MinExitTipRatio { get; init; }
     /// <summary>Maximum wheel operating frequency, rev/s.</summary>
     public double? MaxWheelRevS { get; init; }
     /// <summary>Maximum generator rotor frequency, rev/s, direct coupling only.</summary>
@@ -141,6 +145,11 @@ public static class DriveDesign
         if (d.MainResistance.HasValue || d.RecoveryResistance.HasValue)
             Add("Parallel exhaust", () => Bypass(gas, request, selected, fuel, c, d));
         Add(wheel, () => Radial(wheel, gas, request, c, d, motorSpeed));
+        if (d.MinRadialRatio.HasValue || d.MinExitTipRatio.HasValue)
+        {
+            const string alternative = "Radial wheel alternative";
+            Add(alternative, () => Radial(alternative, gas, request, c, d, motorSpeed, search: true));
+        }
         return sheets;
     }
 
@@ -202,7 +211,7 @@ public static class DriveDesign
     /// recovery. Positive inlet whirl along rotation. Areas normal to velocity in m²,
     /// absolute Pa, K, actual m/s and J/kg. Only dry subsonic converging stators.</summary>
     private static EquipmentSheet Radial(string name, GasMixture gas, DesignRequest request,
-        FuelAlternative c, DriveCriteria d, double synchronous)
+        FuelAlternative c, DriveCriteria d, double synchronous, bool search = false)
     {
         double p0 = request.FuelSupplyPa ?? request.InletPa;
         if (!(c.FuelKgS > 0 && c.ExpanderW > 0 && c.OutletPa < p0 &&
@@ -218,11 +227,7 @@ public static class DriveDesign
         double u = d.SpeedRatio * c0;
         double work = (inlet.Enthalpy - outlet.Enthalpy) / kgMol;
         double whirl = work / u;
-        double radial = d.RadialRatio * u;
         double axial = d.AxialRatio * u;
-        double nozzleSpeed = Math.Sqrt(whirl * whirl + radial * radial);
-        if (!(nozzleSpeed < c0 && work > 0))
-            throw new InvalidOperationException("Stator consumes the available head. Change speed or radial ratio.");
 
         // Static state from stagnation h,s. Both roots must be on the stable dry branch.
         (double p, double rho, double sound) Static(Aga8Properties total, double pa, double k, double speed, double low)
@@ -245,23 +250,79 @@ public static class DriveDesign
             }
             throw new InvalidOperationException("Static state outside isentropic pressure bracket.");
         }
-        var a = Static(inlet, p0, c.PreheatK, nozzleSpeed, c.OutletPa);
         var b = Static(outlet, c.OutletPa, c.OutletK, axial, .5 * c.OutletPa);
-        double relIn = Math.Sqrt(radial * radial + Math.Pow(whirl - u, 2)) / a.sound;
-        double relOut = Math.Sqrt(axial * axial + Math.Pow(u * d.ExitTipRatio, 2)) / b.sound;
-        if (!(nozzleSpeed < a.sound && relIn < 1 && relOut < 1))
-            throw new InvalidOperationException("Transonic nozzle or rotor passage exceeds this design model.");
         double exit = Math.Sqrt(4 * c.FuelKgS / (Math.PI * b.rho * axial * d.OpenFraction * (1 - d.HubRatio * d.HubRatio)));
         double diameter = exit / d.ExitTipRatio;
+        if (search)
+        {
+            if (!(d.MinRadialRatio > 0 && d.MinRadialRatio <= d.RadialRatio &&
+                  d.MinExitTipRatio > 0 && d.MinExitTipRatio <= d.ExitTipRatio))
+                throw new ArgumentException("Supply both positive search minima within their starting ratios.");
+            // Fixed U and exit annulus. The smallest allowed D maximizes inlet height.
+            double ceiling = Math.Min(d.MaxWheelRevS ?? double.PositiveInfinity,
+                d.MaxGeneratorRevS ?? double.PositiveInfinity);
+            diameter = Math.Max(diameter, Math.Max(d.MinWheelM ?? 0, u / (Math.PI * ceiling)));
+            if (!(axial < b.sound))
+                throw new InvalidOperationException("Axial exit velocity alone reaches sonic speed.");
+            double sonicDiameter = u * exit / Math.Sqrt((b.sound - axial) * (b.sound + axial));
+            // Strict subsonic exit. Step above equality, also guarding speed-limit rounding.
+            if (diameter <= sonicDiameter || u / (Math.PI * diameter) > ceiling)
+                diameter = Math.Max(diameter, sonicDiameter) * (1 + 1e-15);
+            if (!(diameter <= exit / d.MinExitTipRatio.Value && double.IsFinite(diameter)))
+                throw new InvalidOperationException("Speed, exit Mach or minimum diameter conflicts with the minimum exit tip ratio.");
+        }
         double speed = u / (Math.PI * diameter);
-        double height = c.FuelKgS / (a.rho * Math.PI * diameter * radial * d.OpenFraction);
+        double exitRatio = exit / diameter;
+        double relOut = Math.Sqrt(axial * axial + Math.Pow(u * exitRatio, 2)) / b.sound;
+        if (!(relOut < 1))
+            throw new InvalidOperationException("Transonic exit at the requested diameter.");
+
+        // Static inlet density changes with radial velocity. Re-solve each trial.
+        (double p, double rho, double mach, double relative, double height) Inlet(double velocity)
+        {
+            double nozzle = Math.Sqrt(whirl * whirl + velocity * velocity);
+            if (!(nozzle < c0 && work > 0))
+                throw new InvalidOperationException("Stator consumes the available head. Change speed or radial ratio.");
+            var state = Static(inlet, p0, c.PreheatK, nozzle, c.OutletPa);
+            double relative = Math.Sqrt(velocity * velocity + Math.Pow(whirl - u, 2)) / state.sound;
+            if (!(nozzle < state.sound && relative < 1))
+                throw new InvalidOperationException("Transonic nozzle or rotor inlet exceeds this design model.");
+            return (state.p, state.rho, nozzle / state.sound, relative,
+                c.FuelKgS / (state.rho * Math.PI * diameter * velocity * d.OpenFraction));
+        }
+        const int intervals = 12;
+        int trials = 0;
+        double radialRatio = d.RadialRatio;
+        (double p, double rho, double mach, double relative, double height) a;
+        while (true)
+        {
+            trials++;
+            bool last = !search || trials > intervals || radialRatio == d.MinRadialRatio;
+            try
+            {
+                a = Inlet(radialRatio * u);
+                if (last || (!(a.height < d.MinBladeM) && !(d.ClearanceM / a.height > d.MaxClearanceRatio)))
+                    break;
+            }
+            catch (InvalidOperationException) when (!last)
+            {
+                // A lower inlet speed can recover a dry subsonic state.
+            }
+            double lower = d.MinRadialRatio!.Value;
+            radialRatio = trials >= intervals ? lower : d.RadialRatio - (d.RadialRatio - lower) * trials / intervals;
+        }
+        double radial = radialRatio * u;
+        double nozzleSpeed = Math.Sqrt(whirl * whirl + radial * radial);
+        double height = a.height;
         var rows = new List<DesignValue>
         {
             new("Wheel / ideal speed", d.SpeedRatio, "1", "Assumption"),
             new("Ideal jet speed", c0, "m/s"), new("Inlet tip speed", u, "m/s"),
             new("Inlet whirl", whirl, "m/s"), new("Inlet radial velocity", radial, "m/s"),
             new("Nozzle angle from tangent", Math.Atan2(radial, whirl), "rad"),
-            new("Nozzle Mach", nozzleSpeed / a.sound, "1"), new("Relative inlet Mach", relIn, "1"),
+            new("Nozzle Mach", a.mach, "1"), new("Relative inlet Mach", a.relative, "1"),
+            new("Inlet static density", a.rho, "kg/m³"),
+            new("Radial velocity ratio", radialRatio, "1"), new("Exit tip ratio", exitRatio, "1"),
             new("Relative exit tip Mach", relOut, "1"), new("Nozzle static pressure", a.p, "Pa"),
             new("Nozzle free area", c.FuelKgS / (a.rho * nozzleSpeed), "m²"),
             new("Wheel diameter", diameter, "m"), new("Blade height", height, "m"),
@@ -269,6 +330,12 @@ public static class DriveDesign
             new("Wheel speed", speed, "rev/s"), new("Wheel torque", c.ExpanderW / (2 * Math.PI * speed), "N·m"),
             new("Delivery pressure", c.OutletPa - request.FuelLossPa, "Pa")
         };
+        if (search)
+        {
+            rows.Add(new("Minimum radial ratio", d.MinRadialRatio!.Value, "1", "Limit"));
+            rows.Add(new("Minimum exit tip ratio", d.MinExitTipRatio!.Value, "1", "Limit"));
+            rows.Add(new("Inlet trials", trials, "1"));
+        }
         var failures = new List<string>();
         double? gapRatio = d.ClearanceM / height;
         if (d.ClearanceM.HasValue != d.MaxClearanceRatio.HasValue || d.MaxClearanceRatio >= 1)
@@ -325,6 +392,9 @@ public static class DriveDesign
         string status = failures.Count > 0
             ? "Rejected " + (wheelRejected ? "wheel" : "direct coupling") + ". " + string.Join(", ", failures) + "."
             : complete ? "Within supplied limits." : "Unverified. Missing wheel, clearance or direct drive limits.";
+        if (search) status += failures.Count > 0
+            ? " No passing sample at this diameter."
+            : " First passing sample at minimum diameter. Fixed case C efficiency. Recheck losses and incidence.";
         return new(name, rows, status + " Case C. Geared drive is unverified. Gross outputs exclude electronics.")
             { RequiresReview = !complete || failures.Count > 0 };
     }

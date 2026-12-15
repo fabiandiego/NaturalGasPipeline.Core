@@ -3,6 +3,7 @@
 **Phase 7 preliminary sizing** — [workflow, assumptions, equations and unresolved checks](EQUIPMENT_DESIGN.md).
 [HECC specific work cross-check](COMPRESSOR_REFERENCE.md) covers the thermodynamic integration.
 See [wheel and direct generator screening](DRIVE_DESIGN.md#wheel-and-direct-coupling-limits) before crediting recovery.
+A separate [bounded wheel search](DRIVE_DESIGN.md#optional-single-stage-search) preserves the baseline and fixed-efficiency case C duty.
 
 
 **Phase 6 design study · 2026-12-14** — [models, verification and limits](FUEL_STUDY.md).

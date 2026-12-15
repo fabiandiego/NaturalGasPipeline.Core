@@ -105,4 +105,45 @@ public class DriveDesignTests
             limits with { MaxClearanceRatio = 1 }, limits with { ClearanceM = -1 } })
             Assert.Empty(Size(invalid).Values);
     }
+
+    [Fact]
+    public void SearchPreservesCaseCAndRecomputesContinuityAtLowerSpeed()
+    {
+        var gas = NaturalGasMixtures.TypicalNaturalGas;
+        var fuel = FuelStudy.Compare(gas, new FuelStudySettings(2e6, 7e6, 288.15, 4e6, 320) { AreaM2 = .2 });
+        var c = fuel.Cases[2];
+        var basis = DriveDesign.Size(gas, Request, Duty, fuel)[2].Values.ToDictionary(x => x.Label, x => x.Value);
+        double n = basis["Wheel speed"], h = basis["Blade height"];
+        var bounds = new DriveCriteria
+        {
+            MaxWheelRevS = n / 2, MaxGeneratorRevS = n / 3, MinBladeM = h * .8,
+            MinWheelM = basis["Wheel diameter"], ClearanceM = .04 * h, MaxClearanceRatio = .05,
+            MinRadialRatio = .05, MinExitTipRatio = .2
+        };
+        var sheets = DriveDesign.Size(gas, Request, Duty, fuel, bounds);
+        Assert.StartsWith("Rejected wheel", sheets[2].Note);
+        var alternative = sheets[3];
+        Assert.False(alternative.RequiresReview, alternative.Note);
+        double V(string key) => alternative.Values.Single(x => x.Label == key).Value;
+        Assert.InRange(V("Wheel speed"), n / 3 * .999999, n / 3);
+        Assert.True(V("Blade height") >= .8 * h);
+        Assert.InRange(V("Gap / height"), 0, .05);
+        Assert.InRange(V("Radial velocity ratio"), .05, .25);
+        Assert.InRange(V("Exit tip ratio"), .2, .65);
+        Assert.Equal(c.FuelKgS, V("Inlet static density") * Math.PI * V("Wheel diameter") *
+            V("Blade height") * V("Inlet radial velocity") * bounds.OpenFraction, 10);
+        Assert.Equal(c.ExpanderW, V("Wheel torque") * 2 * Math.PI * V("Wheel speed"), 7);
+        Assert.Equal(c.ElectricW, V("Direct generator output"));
+        Assert.Equal(Request.FuelDeliveryPa, V("Delivery pressure"));
+        Assert.True(V("Inlet trials") > 1);
+
+        EquipmentSheet Search(DriveCriteria input) => DriveDesign.Size(gas, Request, Duty, fuel, input)[3];
+        var rejected = Search(bounds with { MinRadialRatio = .25 });
+        Assert.Contains("No passing sample", rejected.Note);
+        Assert.DoesNotContain(rejected.Values, x => x.Unit == "W");
+        Assert.Contains("conflicts", Search(bounds with { MinExitTipRatio = .4 }).Note);
+        foreach (var invalid in new[] { bounds with { MinRadialRatio = null }, bounds with { MinExitTipRatio = 0 },
+            bounds with { MinRadialRatio = double.NaN }, bounds with { MinRadialRatio = .26 } })
+            Assert.Empty(Search(invalid).Values);
+    }
 }

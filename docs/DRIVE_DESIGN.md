@@ -116,3 +116,28 @@ The independent F6 thermodynamic study and parallel exhaust calculation
 remain hypothetical. Do not book their export as a verified saving.
 A pass covers supplied bounds only. Verify overspeed, bearings, leakage,
 rotor dynamics, gearbox and generator separately.
+
+## Optional single-stage search
+
+Both MinRadialRatio and MinExitTipRatio activate a separate **Radial wheel
+alternative** sheet. Supply positive dimensionless lower bounds up to the
+starting ratios (defaults 0.25 and 0.65 respectively). A single bound is
+an input error. Without either bound only the original wheel is evaluated.
+
+Keep case C total states, efficiency, inlet peripheral speed U, axial speed,
+exit annulus and mass flow fixed. Select the smallest inlet D at least as
+large as the original and the project minimum, satisfying the wheel and
+direct generator speed ceilings. Enforce subsonic exit relative velocity
+by requiring D > U Dexit / sqrt(a² − Caxial²), with static exit sound speed a.
+The minimum exit ratio caps D at Dexit / MinExitTipRatio. For any fixed
+inlet velocity triangle this choice maximizes inlet blade height.
+
+Sample inward velocity divided by U from its initial value down to the
+specified minimum in 12 equal intervals including endpoints. Recompute
+static pressure, density, phase and Mach numbers at each trial. Keep the
+first sample satisfying all supplied bounds. If none pass, retain rejection
+diagnostics and withhold generation. A search failure applies only to the
+sampled family. An incomplete set of project limits remains unverified.
+The original wheel and alternative are mutually exclusive. Never sum their
+outputs. Re-evaluate incidence, losses, leakage and mechanical feasibility
+before using a new triangle. This search does not predict efficiency gains.
