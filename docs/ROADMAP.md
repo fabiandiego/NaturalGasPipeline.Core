@@ -51,6 +51,22 @@ bounds. A preliminary design is not a manufacturer performance guarantee.
 | 11 | Complete [mechanical review](MECHANICS_REVIEW.md) and evaluate investment, operating costs and emissions against a common baseline. |
 | 12 | Validate against independent cases, publish engineering reports and manuals, and release the steady-state simulator. |
 
+### Order of work (decision of 2026-12-23)
+
+Phase numbers stay as identifiers. The remaining work follows this order:
+
+1. **Continuity.** Purpose, decisions and references in the repositories; open
+   defects from the Unity PR #10 review; .NET checks for Unity in CI.
+2. **Baseline** (start of phase 12). Sourced project cards and a measured error
+   report, beginning with Ruby and TAP.
+3. **Phase 9.** Non-isothermal route, fuel withdrawals, and library stations
+   assigned to route nodes.
+4. **Phase 11.** Investment, operating cost and emissions, using station designs
+   without requiring a commercial catalogue. Includes the choice of pipe diameter.
+5. **Phase 10**, then **phase 8**, then the rest of **phase 12**.
+
+Phase 11 follows phase 9 because energy cost depends on route temperature and fuel.
+
 ## Phase 6 comparison boundary
 
 Hold gas composition, suction state, process delivery and minimum turbine fuel

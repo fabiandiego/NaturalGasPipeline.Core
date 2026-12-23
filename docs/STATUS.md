@@ -19,6 +19,11 @@ Unity DLLs: the CI job `unity-plugins` publishes the netstandard2.1 build of `ma
 
 ## 1. Purpose and scope
 
+**Purpose (owner's decision, 2026-12-23).** A conceptual planning tool for
+natural-gas transport. From the gas, the flow and the route it proposes feasible
+architectures, sizes their machinery, compares cost, energy and emissions, and
+measures its accuracy against existing projects. See [DECISIONS.md](DECISIONS.md).
+
 A modular calculation engine (C#) for natural-gas transmission pipelines, used by a Unity desktop application (separate repository) that runs 100 % offline on Windows and Linux.
 
 The software answers, in this order:
@@ -281,54 +286,8 @@ phase 3 calculation remains available without equipment data.
 - CI runs tests on pushes to every branch; since 2026-10-16 only `master` publishes `unity-plugins`. Still check `SOURCE.txt` before copying DLLs into Unity.
 - `BinaryInteractionDatabase` returns 0 for a misspelt component name; no default kij.
 
-## 9. Sources that could not be accessed (to be supplied manually)
+## 9. Engineering references
 
-| # | Source | Why it matters | What happened |
-|---|---|---|---|
-| 1 | "A dynamic programming based Gas Pipeline Optimizer", Springer LNCIS chapter, doi 10.1007/BFb0120035 | Method 5 (DP) | HTTP 429 (rate limited) |
-| 2 | "The Optimal Design of Natural Gas Transmission Pipelines", *Energy Sources* Part B, doi 10.1080/15567240802534193 | Methods 3–4 | HTTP 403 |
-| 3 | Ríos-Mercado & Borraz-Sánchez (2015), *Applied Energy* 147:536–555, full text (OSTI 1235737 / ScienceDirect) | Review of design and operation problems | OSTI robots error; ScienceDirect paywall; only the abstract was read |
-| 4 | "Optimal structure of gas transmission trunklines" (ResearchGate 29614456) | Station number and spacing on trunklines | HTTP 429 |
-| 5 | Wong & Larson (1968), DP for natural-gas pipeline systems, *IEEE Trans. Automatic Control* (citation unverified) | Classic DP reference for method 5 | Not found online |
-| 6 | Carter (1998), "Pipeline optimization: dynamic programming after 30 years", PSIG (citation unverified) | DP practice for method 5 | Not found online |
-| 7 | Menon, *Gas Pipeline Hydraulics* (2005), section on compressor station locations | Textbook form of method 1 | Not verified; the earlier chapter citation was removed |
-| 8 | Edgar, Himmelblau & Lasdon, *Optimization of Chemical Processes* (2001), gas transmission example | Method 4 formulation and data | Only the GAMS model summary was read |
-| 9 | CED course P06-001 (Menon), example 12 two-segment method | Published 1183.75 psig not reproduced | Method not in the retrieved text; flowing temperature illegible (deduced as 70 °F) |
-| 10 | ASME B31.8 (current edition) | MAOP / design factor | Paywalled standard |
-| 11 | ISO 6976:2016 and AGA Report No. 8 (2017) | Heating value; reference Z | Paywalled standards |
-
-## 10. Key literature by critical point
-
-Verified bibliographic details unless marked *(unverified)*.
-
-**Gas properties**
-- Kunz, O., Wagner, W. (2012). The GERG-2008 wide-range equation of state for natural gases and other mixtures. *J. Chem. Eng. Data* 57 (page range unverified). — Reference EOS for natural gas; benchmark for every correlation in the engine.
-- AGA Report No. 8 (2017), Parts 1–2. — Industry reference for Z (paywalled).
-- Dranchuk & Abou-Kassem (1975); Hall & Yarborough (1973); Sutton (1985); Wichert & Aziz (1972); Lee, Gonzalez & Eakin (1966). — Correlations implemented; references in the code comments.
-
-**Pipe flow**
-- Coelho, P. M., Pinho, C. (2007). Considerations about equations for steady state flow in natural gas pipelines. *J. Braz. Soc. Mech. Sci. & Eng.* 29(3). — Comparison of flow equations and their assumptions.
-- Osiadacz, A. J., Chaczykowski, M. (2001). Comparison of isothermal and non-isothermal pipeline gas flow models. *Chemical Engineering Journal* 81. — When the isothermal assumption breaks down.
-- Colebrook (1939); Churchill (1977); AGA NB-13 method as presented by Menon. — Friction models implemented.
-
-**Compression**
-- Schultz, J. M. (1962). The polytropic analysis of centrifugal compressors. *J. Eng. Power* 84(1), 69–82 (erratum 84(2), 222). — Real-gas polytropic head; basis for the machinery library.
-- Kurz, R. (2012). Gas compressor station economic optimization. *International Journal of Rotating Machinery*, doi 10.1155/2012/715017. — Station design and cost trade-offs (methods 3–4, question 4).
-
-**Station placement and pipeline design optimisation**
-- Edgar, T. F., Himmelblau, D. M., Bickel, T. C. (1978). Optimal design of gas transmission networks. *SPE Journal* 18(2). — Number and location of stations, diameters and pressures (GRG + branch and bound); optimal ratios are not equal once capital cost counts.
-- Ríos-Mercado, R. Z., Borraz-Sánchez, C. (2015). Optimization problems in natural gas transportation systems: a state-of-the-art review. *Applied Energy* 147, 536–555.
-- André, J., Bonnans, F., Cornibert, L. (2009). Optimization of capacity expansion planning for gas transportation networks. *European Journal of Operational Research* 197(3), 1019–1027.
-- Babonneau, F., Nesterov, Y., Vial, J.-P. (2012). Design and operations of gas transmission networks. *Operations Research* 60(1), 34–47.
-- Martin, A., Möller, M., Moritz, S. (2006). Mixed integer models for the stationary case of gas network optimization. *Mathematical Programming* 105 (authors and volume unverified; title and journal verified).
-- Wong, P. J., Larson, R. E. (1968). Optimization of natural-gas pipeline systems via dynamic programming. *IEEE Trans. Automatic Control* *(unverified)*.
-- Carter, R. G. (1998). Pipeline optimization: dynamic programming after 30 years. PSIG *(unverified)*.
-
-**Network validation**
-- Schmidt, M. et al. (2017). GasLib — A library of gas network instances. *Data* 2(4), 40. — Public benchmark networks for validating the network solver.
-
-**Route and terrain (front end)**
-- Automatic pipeline route design with multi-criteria evaluation based on least-cost path analysis (Mus project, Turkey). *ISPRS Int. J. Geo-Information* 8(4), 173 (2019). — GIS least-cost routing on a DEM; candidate sites for method 5.
-
-**Industry context (project library)**
-- *Compression Machinery for Oil and Gas*, ch. 9 "Midstream" (Elsevier, in the project): stations every 48–112 km, typical ratios 1.2–1.8, spacing optimised between station capital cost and power cost.
+All sources, including those still to be obtained, are in
+[references/catalogue.md](references/catalogue.md). Real projects used for
+comparison are in [references/projects.md](references/projects.md).
