@@ -17,7 +17,8 @@ The engine answers, in this order:
 
 [Station design roadmap](docs/ROADMAP.md) · Design, selection and rating.
 
-Project status, decisions and references: [`docs/STATUS.md`](docs/STATUS.md).
+Project status: [`docs/STATUS.md`](docs/STATUS.md). Decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).
+Sources and benchmark projects: [`docs/references`](docs/references/README.md).
 
 ## Structure
 

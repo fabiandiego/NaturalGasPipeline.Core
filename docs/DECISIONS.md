@@ -1,0 +1,24 @@
+# Decisions
+
+Owner's decisions that apply to the three repositories. Read this before
+proposing scope or order of work. Add a dated entry when the owner decides
+something; do not rewrite old ones. Mark a replaced entry as superseded.
+
+| ID | Date | Decision | Origin |
+|---|---|---|---|
+| D-01 | 2026-10-05 | Code, comments and documentation in English. Inputs belong to the fluid, the pipe segment or the node | [STATUS.md](STATUS.md) §1–2 |
+| D-02 | 2026-11-11 | A station is designed in Station Builder, saved to a **station library**, and then assigned to a pipeline node in the Equipment tab. Pipeline results are not bound into Station Builder. One library station can serve several nodes and cases | Unity PR #10, second owner comment |
+| D-03 | 2026-12-14 | Design first, then selection, then rating. A design must work with an empty commercial catalogue. Never insert fictitious machines | [ROADMAP.md](ROADMAP.md) |
+| D-04 | 2026-12-23 | Purpose: conceptual planning of natural-gas transport, comparing cost, energy and emissions and measuring accuracy against existing projects | [STATUS.md](STATUS.md) §1 |
+| D-05 | 2026-12-23 | Order: continuity, baseline, phase 9, phase 11, phase 10, phase 8, rest of phase 12 | [ROADMAP.md](ROADMAP.md) |
+| D-06 | 2026-12-23 | Pipe diameter becomes a design variable, within phase 11. Until then it is fixed | [ROADMAP.md](ROADMAP.md) |
+| D-07 | 2026-12-23 | Engineering references are kept in Core and indexed by tab in Unity | [references/README.md](references/README.md) |
+
+## Open, for the owner to decide
+
+- **Station library**: file format, what a library station must contain, and how it
+  is assigned to a node. D-02 states that this will be specified separately.
+- **Elevation source**: STATUS.md §2 says elevations come from a terrain model and
+  are never typed. Unity takes a route profile entered by the user.
+- **Cost basis**: region, currency and year. The cost sources found so far cover
+  the United States.
