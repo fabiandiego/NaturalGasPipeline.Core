@@ -13,6 +13,7 @@ something; do not rewrite old ones. Mark a replaced entry as superseded.
 | D-05 | 2026-12-23 | Order: continuity, baseline, phase 9, phase 11, phase 10, phase 8, rest of phase 12 | [ROADMAP.md](ROADMAP.md) |
 | D-06 | 2026-12-23 | Pipe diameter becomes a design variable, within phase 11. Until then it is fixed | [ROADMAP.md](ROADMAP.md) |
 | D-07 | 2026-12-23 | Engineering references are kept in Core and indexed by tab in Unity | [references/README.md](references/README.md) |
+| D-08 | 2026-12-24 | Unity CI checks the Core commit named in the plugins' `SOURCE.txt` and the newest Dashboard commit that pins the same engine. It warns when Core master has newer engine code but does not fail. Publishing an engine update still starts from the latest master | Owner's approval of the continuity-stage design; [AGENTS.md](../AGENTS.md) |
 
 ## Open, for the owner to decide
 
