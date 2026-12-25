@@ -130,6 +130,14 @@ public class RealisticCasesTests
     /// <summary>Mirrors NGP.Simulation.EngineBridge.Run with the default model choices.</summary>
     private static StationPlan Run(ExampleCase c, double flowMMm3PerDay, double deliveryMPa)
     {
+        (CompressorStationPlanner planner, StationPlanningProblem problem) = Setup(c, flowMMm3PerDay, deliveryMPa, 0.0457);
+        return MinimumCountPlan(planner, problem);
+    }
+
+    /// <summary>Planner and problem of a case with the front end's default models. Roughness in mm, pressures in MPa absolute.</summary>
+    internal static (CompressorStationPlanner Planner, StationPlanningProblem Problem) Setup(
+        ExampleCase c, double flowMMm3PerDay, double deliveryMPa, double roughnessMm)
+    {
         var gas = new GasMixture();
         foreach ((string name, double percent) in c.Composition)
         {
@@ -163,7 +171,13 @@ public class RealisticCasesTests
         StationPlanningCriteria criteria = StationPlanningCriteria.Create(
             Pressure.FromMegapascals(c.InletMPa), Pressure.FromMegapascals(deliveryMPa), null, null, Length.FromKilometers(1.0));
         StationPlanningProblem problem = planner.ProblemFor(
-            route, Length.FromMillimeters(c.InternalDiameterMm), Length.FromMillimeters(0.0457), q, criteria);
+            route, Length.FromMillimeters(c.InternalDiameterMm), Length.FromMillimeters(roughnessMm), q, criteria);
+        return (planner, problem);
+    }
+
+    /// <summary>Method 2 with the minimum station count of method 1.</summary>
+    internal static StationPlan MinimumCountPlan(CompressorStationPlanner planner, StationPlanningProblem problem)
+    {
         StationCountComparison comparison = planner.CompareStationCounts(problem, 3);
 
         if (comparison.MinimumStationCount == 0)

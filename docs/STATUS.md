@@ -130,6 +130,7 @@ Targets: netstandard2.1 (Unity 6, Mono, C# 9) and net8.0. PolySharp supplies com
 
 ### Realistic example cases of the front end (2026-10-16)
 - `RealisticCasesTests` runs the five cases shipped with the Unity front end (`Assets/StreamingAssets/Cases`) with the default models, exactly as `EngineBridge` does. Published station counts reproduced: TAP onshore 10 bcm/y → 0 intermediate stations, 20 bcm/y → 2 (Serres, Bilisht); Medgaz → 0, arrival 13.7 MPa ≥ 82 barg; Ruby (minimum suction 800 psig, assumed) → 3 (Wildcat Hills, Wieland Flat, Desert Valley), placed in the same counties. Terrain profiles approximate; wall thickness and minimum suction are assumptions.
+- The [baseline of 2026-12-25](BASELINE.md) compares power and positions too. The Ruby case needs 51 % more shaft power than its stations have at site, so the matching count does not validate it.
 - Repeated segment warnings are now summarised per section (one line plus a count) instead of one line per 1 km step.
 
 ### Textbook cases through the planner (2026-10-16)

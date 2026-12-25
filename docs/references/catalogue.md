@@ -27,6 +27,8 @@ Sections 9 and 10 of `STATUS.md` were moved here on 2026-12-23.
 | FLOW-02 | Arnold & Stewart, *Surface Production Operations* (2016) | Examples 6.2, 6.5, 6.6; erosional velocity, Eq. 6.15 (API RP 14E) | **Tested** |
 | FLOW-03 | Colebrook (1939); Haaland (1983); Swamee & Jain (1976); Churchill (1977); AGA NB-13 as presented in FLOW-01 | Friction factor models | Used |
 | FLOW-04 | Coelho, P. M., Pinho, C. (2007). Considerations about equations for steady state flow in natural gas pipelines. *J. Braz. Soc. Mech. Sci. & Eng.* 29(3) | Choice of flow equation | Used |
+| FLOW-05 | Langelandsvik, L. I., Postvoll, W., Aarhus, B., Kaste, K. K. (Gassco). [Accurate calculation of pipeline transport capacity](https://www.iapg.org.ar/WGC09/admin/archivosNew/Special%20Projects/4.%20IGU%20Best%20Practices/4.%20IGU%20Best%20Practices%20FINAL%20-%20CD%20contents/3.%20Transmission%20-%20Accurate%20calculation%20of%20pipeline%20transport%20capacity.pdf) *(year unverified)* | Roughness of coated export pipelines of about 1 m: design 5 µm, formerly 10 µm; measured 2–5 µm. Sensitivity in `docs/BASELINE.md` | Used; extracted text read |
+| FLOW-06 | Sletfjerding, E., Gudmundsson, J. S. [Friction factor in high pressure natural gas pipelines from roughness measurements](https://escoamento-dutos.usuarios.rdc.puc-rio.br/ED-Ietfjerding_Friction_Factor_HP_Gas_Pipeline.pdf) *(year and venue unverified)* | Laboratory pipes of 150 mm: the coated pipe behaved as smooth; bare steel 21 µm | Candidate; extracted text read |
 
 ## HEAT · Non-isothermal route (phase 9)
 
@@ -95,3 +97,21 @@ treat transfer to another country as an extra uncertainty with an explicit facto
 | COST-06 | Brown, D. R., Cabe, J. E., Stout, T. E. (2011). [National lab uses OGJ data to develop cost equations](https://www.pnnl.gov/publications/national-lab-uses-ogj-data-develop-cost-equations). *Oil & Gas Journal* 109(1), 108–111 | Cost per mile by diameter | Candidate; abstract read |
 | COST-07 | Morgan, D. et al. (2024). [FECM/NETL Hydrogen Pipeline Cost Model](https://www.osti.gov/servlets/purl/2339568), DOE/NETL-2024/4841 | Compares natural gas pipeline cost equations; a route to checking COST-01 and COST-02 | Candidate |
 | COST-08 | [EIA natural gas pipeline projects data](https://www.eia.gov/todayinenergy/detail.php?id=6230) | Cost, capacity and diameter by project | Candidate; the current spreadsheet was not opened |
+
+## PROJ · Data of real projects
+
+Values are in [projects.md](projects.md). All were read as extracted text on 2026-12-25.
+
+| ID | Source | Used for | Status |
+|---|---|---|---|
+| PROJ-01 | [Ruby Pipeline, Plan of Development](https://www.blm.gov/sites/blm.gov/files/documents/files/nv_rubypipeline_Att%205%20POD%20Main%20Report.pdf), FERC docket CP09-54-000, August 2010 (BLM) | Ruby stations, mileposts, ISO and site power | Used |
+| PROJ-02 | [Borusan Berg Pipe, selected projects](https://www.borusanbergpipe.com/selected-projects) | Ruby wall range and grade | Used |
+| PROJ-03 | [Federal Register 2010-923](https://www.federalregister.gov/documents/2010/01/20/2010-923/ruby-pipeline-llc-notice-of-availability-of-the-final-environmental-impact-statement-for-the), notice of the final EIS | Ruby length and total compression | Used |
+| PROJ-04 | [TAP, ESIA Greece Amendment, Section 2](https://www.tap-ag.com/sustainability/esia-documents/esia-greece-amendment-in-english/$3082/$3083/$3091/ESIA%20Greece%20Amendment%20-%20Section%202%20-%20Description%20of%20approved%20project.pdf) | Flow, length and Greek stations | Used |
+| PROJ-05 | [TAP, ESIA Albania, Section 4](https://www.tap-ag.com/sustainability/esia-documents/esia-albania-in-english/$3684/$3685/$3696/AAL00-ERM-641-Y-TAE-1006_00--ESIA_Albania_SECTION_4_-_Project_Description.PDF) | Albanian length and stations | Used |
+| PROJ-06 | [TAP, Cumulative Impact Assessment](https://www.eib.org/attachments/registers/79817065.pdf) (EIB) | Diameter change and design pressures | Used |
+| PROJ-07 | [Corinth Pipeworks, corporate presentation](https://www.cpw.gr/userfiles/35139e87-7c73-4e25-b508-a42500e476ab/Corinth-Pipeworks-Corporate-Presentation.pdf) | TAP wall and grade | Used |
+| PROJ-08 | [TAP, installation of the turbo compressors in Albania](https://www.tap-ag.com/news/news-stories/tap-marks-the-installation-of-the-turbo-compressors-in-albania), 2018 | Fier inlet and outlet pressure, basis not stated | Used |
+| PROJ-09 | [TAP, SRG and DESFA project proposal](https://www.tap-ag.com/shippers/market-tests-7/market-tests-8/$29283/$29282/$30280) | Expansion levels, units and cost estimates | Used |
+| PROJ-10 | [Trend, conversion of the Bilisht station](https://www.trend.az/business/energy/4118357.html) | Electric units planned at Bilisht | Used |
+| PROJ-11 | [TAP, ESIA scoping report, Greece](https://www.tap-ag.com/uploads/fckconnector/9a1638eb-6710-5738-8401-684cb46f7a22/3184910798/ESIA_Scoping_report_Greece_English.pdf) | Internal coating | Used |
