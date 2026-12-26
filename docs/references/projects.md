@@ -30,21 +30,21 @@ opened on 2026-12-25. The comparison with the engine is in [BASELINE.md](../BASE
 | Project cost | 3.55 or 3.65 billion USD; sources disagree | [NGI](https://www.naturalgasintel.com/ruby-begins-service-initial-flows-light/), [Midstream Business](https://www.midstreambusiness.com/exclusives/running-ruby-3685) | Yes |
 | Wall 0.600 in (top of the published range), minimum suction 800 psig, gas, intermediate terrain | — | **Assumed** | — |
 
-**Open question: roughness.** The shipped case uses 0.0457 mm, a value for bare
-steel, although the line is internally coated. Runs of the published engine
+**Roughness.** The shipped case uses 0.010 mm, **assumed** for a coated line
+(decision D-09, FLOW-05). It used 0.0457 mm, bare steel, until 2026-12-26. Runs of the published engine
 (`8b1e9e2`, method 2, minimum count, η 0.80 × 0.98) give:
 
 | Roughness | Stations | Shaft power |
 |---|---|---|
-| 0.0457 mm (shipped case) | 3 | 59.8 MW |
+| 0.0457 mm (before D-09) | 3 | 59.8 MW |
 | 0.020 mm (sensitivity) | 2 | 57.0 MW |
-| 0.010 mm (sensitivity) | 2 | 42.8 MW |
+| 0.010 mm (shipped case) | 2 | 42.8 MW |
 
 Recalculated at `ab2b131`, the first and last rows give 59.4 MW and 42.5 MW. The
 difference, below 1 %, was not traced.
 
-With 0.0457 mm the calculated power exceeds the 39.4 MW available at site, so the
-agreement in station count includes compensating assumptions. The case is **not
+With 0.0457 mm the count matched but the power exceeded the 39.4 MW available at site.
+With 0.010 mm the power is close to it and the count is two instead of three. The case is **not
 validated**. See [BASELINE.md](../BASELINE.md). The roughness of the coated pipe,
 the design suction pressure and the Malin delivery pressure are still missing.
 
@@ -72,7 +72,8 @@ the design suction pressure and the Malin delivery pressure are still missing.
 | Wall 18 mm (published: 17.5 and 21.0 mm), delivery 5.0 MPa, intermediate terrain | — | **Assumed** | — |
 
 The model places the second added station at km 414. Bilisht is near the border,
-at about km 550. The count agrees and the position does not. The project cost
+at about km 550. That result used 0.0457 mm. With 0.010 mm, the shipped value since D-09 (**assumed**),
+the model needs one added station at 20 bcm/y instead of two. The project cost
 includes the offshore section, so it cannot be compared with this case directly.
 
 ## R2 · Medgaz (Beni Saf – Almería)

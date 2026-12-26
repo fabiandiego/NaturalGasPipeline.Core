@@ -46,7 +46,7 @@ public class ProjectBaselineTests
     /// <summary>
     /// Stations at their published mileposts, each discharging at 1440 psig.
     /// Suction and delivery pressures are results. Wall in inches (PROJ-02
-    /// range), roughness in mm (0.0457 shipped case; 0.010 and 0.005 FLOW-05).
+    /// range), roughness in mm (0.0457 bare steel; 0.010 shipped case and 0.005, FLOW-05).
     /// </summary>
     [Theory]
     [InlineData(0.600, 0.0457, 20.8, 24.0, 15.8, 5.713)]
