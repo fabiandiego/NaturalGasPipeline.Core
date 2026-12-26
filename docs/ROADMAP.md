@@ -58,7 +58,7 @@ Phase numbers stay as identifiers. The remaining work follows this order:
 1. **Continuity.** Purpose, decisions and references in the repositories; open
    defects from the Unity PR #10 review; .NET checks for Unity in CI.
 2. **Baseline** (start of phase 12). Sourced project cards and a measured error
-   report, beginning with Ruby and TAP.
+   report, beginning with Ruby and TAP. First report: [BASELINE.md](BASELINE.md).
 3. **Phase 9.** Non-isothermal route, fuel withdrawals, and library stations
    assigned to route nodes.
 4. **Phase 11.** Investment, operating cost and emissions, using station designs
