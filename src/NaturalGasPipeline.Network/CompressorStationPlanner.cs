@@ -463,9 +463,9 @@ internal sealed class PlanningRun
     /// maximum is not always at the inlet: downhill stretches can regain
     /// pressure. Pressures are absolute on both sides.
     /// </summary>
-    private void AddMaopWarning(string name, double start, double inlet, List<SegmentResult> segs, List<string> warnings)
+    private static void AddMaopWarning(StationPlanningCriteria criteria, string name, double start, double inlet, List<SegmentResult> segs, List<string> warnings)
     {
-        if (_problem.Criteria.MaximumAllowableOperatingPressure is not Pressure maop)
+        if (criteria.MaximumAllowableOperatingPressure is not Pressure maop)
         {
             return;
         }
@@ -536,14 +536,14 @@ internal sealed class PlanningRun
     /// both velocity and the erosional ratio peak at the lower pressure.
     /// Downhill recovery can put that point at the inlet.
     /// </summary>
-    private PipelineSection AddVelocityCheck(PipelineSection section, List<SegmentResult> segs, List<string> warnings)
+    private static PipelineSection AddVelocityCheck(StationPlanningCriteria criteria, PipelineSection section, List<SegmentResult> segs, List<string> warnings)
     {
         if (segs.Count == 0)
         {
             return section;
         }
 
-        double c = _problem.Criteria.ErosionalVelocityConstant;
+        double c = criteria.ErosionalVelocityConstant;
         double maxV = 0.0, maxAt = section.StartChainage.Meters, maxRatio = 0.0, ratioAt = maxAt;
         double x = section.StartChainage.Meters;
 
@@ -573,7 +573,7 @@ internal sealed class PlanningRun
             }
         }
 
-        if (_problem.Criteria.MaximumGasVelocity is Speed limit && maxV > limit.MetersPerSecond + 1e-9)
+        if (criteria.MaximumGasVelocity is Speed limit && maxV > limit.MetersPerSecond + 1e-9)
         {
             warnings.Add(
                 $"{section.Name}: gas velocity {maxV:F2} m/s at km {maxAt / 1e3:F3} exceeds the limit {limit.MetersPerSecond:F2} m/s.");
@@ -601,6 +601,28 @@ internal sealed class PlanningRun
         atInlet = inlet <= outlet;
         return Density.FromKilogramsPerCubicMeter(
             segment.AverageDensity.KilogramsPerCubicMeter * Math.Min(inlet, outlet) / segment.AveragePressure.Pascals);
+    }
+
+    /// <summary>Totals of one section (chainage in m, pressure in Pa absolute), with its segment, MAOP and velocity warnings.</summary>
+    internal static PipelineSection BuildSection(
+        StationPlanningCriteria criteria, string name, double start, double end, double inlet,
+        List<SegmentResult> segs, List<string> warnings)
+    {
+        var section = new PipelineSection
+        {
+            Name = name,
+            StartChainage = Length.FromMeters(start),
+            EndChainage = Length.FromMeters(end),
+            InletPressure = segs.Count > 0 ? segs[0].InletPressure : Pressure.FromPascals(inlet),
+            OutletPressure = segs.Count > 0 ? segs[^1].OutletPressure : Pressure.FromPascals(inlet),
+            FrictionPressureDrop = Pressure.FromPascals(segs.Sum(s => s.FrictionPressureDrop.Pascals)),
+            ElevationPressureDrop = Pressure.FromPascals(segs.Sum(s => s.ElevationPressureDrop.Pascals)),
+            Segments = segs
+        };
+
+        warnings.AddRange(SummariseSegmentWarnings(segs).Select(w => $"{name}: {w}"));
+        AddMaopWarning(criteria, name, start, inlet, segs, warnings);
+        return AddVelocityCheck(criteria, section, segs, warnings);
     }
 
     /// <summary>
@@ -650,21 +672,7 @@ internal sealed class PlanningRun
             double inlet = i == 0 ? InletPressure : stations[i - 1].Discharge;
             string name = $"{(i == 0 ? "A" : planned[i - 1].Name)} → {(i < planned.Count ? planned[i].Name : "B")}";
 
-            pipeSections.Add(new PipelineSection
-            {
-                Name = name,
-                StartChainage = Length.FromMeters(start),
-                EndChainage = Length.FromMeters(end),
-                InletPressure = segs.Count > 0 ? segs[0].InletPressure : Pressure.FromPascals(inlet),
-                OutletPressure = segs.Count > 0 ? segs[^1].OutletPressure : Pressure.FromPascals(inlet),
-                FrictionPressureDrop = Pressure.FromPascals(segs.Sum(s => s.FrictionPressureDrop.Pascals)),
-                ElevationPressureDrop = Pressure.FromPascals(segs.Sum(s => s.ElevationPressureDrop.Pascals)),
-                Segments = segs
-            });
-
-            warnings.AddRange(SummariseSegmentWarnings(segs).Select(w => $"{name}: {w}"));
-            AddMaopWarning(name, start, inlet, segs, warnings);
-            pipeSections[^1] = AddVelocityCheck(pipeSections[^1], segs, warnings);
+            pipeSections.Add(BuildSection(_problem.Criteria, name, start, end, inlet, segs, warnings));
         }
 
         return new StationPlan

@@ -1,7 +1,7 @@
 # Station design roadmap
 
 Decision of 2026-12-14. The [connected station](STATION_GRAPH.md) is the
-phase 5 baseline. See the [phase 6 study](FUEL_STUDY.md) for implemented scope and limits. [Phase 7 preliminary sizing](EQUIPMENT_DESIGN.md) covers the compressor, driver and auxiliary sheets. Phases 8–12 remain planned.
+phase 5 baseline. See the [phase 6 study](FUEL_STUDY.md) for implemented scope and limits. [Phase 7 preliminary sizing](EQUIPMENT_DESIGN.md) covers the compressor, driver and auxiliary sheets. [Phase 9](NON_ISOTHERMAL_ROUTE.md) has started in Core. Phases 8 and 10–12 remain planned.
 
 ## Engineering workflow
 
@@ -60,7 +60,9 @@ Phase numbers stay as identifiers. The remaining work follows this order:
 2. **Baseline** (start of phase 12). Sourced project cards and a measured error
    report, beginning with Ruby and TAP. First report: [BASELINE.md](BASELINE.md).
 3. **Phase 9.** Non-isothermal route, fuel withdrawals, and library stations
-   assigned to route nodes.
+   assigned to route nodes. Core evaluates a given layout with
+   [heat exchange and fuel](NON_ISOTHERMAL_ROUTE.md). Placement under the same
+   conditions, the station library and both front ends remain.
 4. **Phase 11.** Investment, operating cost and emissions, using station designs
    without requiring a commercial catalogue. Includes the choice of pipe diameter.
 5. **Phase 10**, then **phase 8**, then the rest of **phase 12**.
