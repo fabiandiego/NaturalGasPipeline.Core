@@ -1,6 +1,7 @@
 using NaturalGasPipeline.Compression;
 using NaturalGasPipeline.Core.Common;
 using NaturalGasPipeline.Core.Flow;
+using NaturalGasPipeline.Core.Numerics;
 using NaturalGasPipeline.Core.Pipeline;
 using NaturalGasPipeline.Thermodynamics;
 using UnitsNet;
@@ -242,13 +243,23 @@ public sealed class NonIsothermalRouteSolver
         StationPlanningProblem problem, Temperature inletTemperature, IReadOnlyList<RouteStation> stations)
     {
         Guard.NotNull(problem);
-        double target = problem.MassFlow.KilogramsPerSecond;
-        double supply = target;
+        return ForDelivery(
+            problem.MassFlow.KilogramsPerSecond, supply => Solve(problem, inletTemperature, stations, supply));
+    }
 
-        // Fuel is a small fraction of the flow, so supply = target + fuel(supply) contracts quickly.
+    /// <summary>Supply flow (kg/s) whose solution delivers <paramref name="target"/>.</summary>
+    internal static NonIsothermalRouteSolution ForDelivery(double target, Func<double, NonIsothermalRouteSolution> solve)
+    {
+        double supply = PlanningGuard.RequirePositive(target, nameof(target));
+
+        double previousSupply = 0.0;
+        double previousMissing = 0.0;
+
+        // Fuel is a small, nearly proportional fraction of the flow: one direct
+        // correction and then the secant through the last two trials.
         for (int i = 0; i < MaximumIterations; i++)
         {
-            NonIsothermalRouteSolution s = Solve(problem, inletTemperature, stations, supply);
+            NonIsothermalRouteSolution s = solve(supply);
             double missing = target - s.DeliveredMassFlow.KilogramsPerSecond;
 
             if (Math.Abs(missing) <= 1e-10 * target)
@@ -256,13 +267,18 @@ public sealed class NonIsothermalRouteSolver
                 return s;
             }
 
-            supply += missing;
+            double slope = i == 0 ? -1.0 : (missing - previousMissing) / (supply - previousSupply);
+            previousSupply = supply;
+            previousMissing = missing;
+
+            // Delivery rises almost one for one with supply. Any other slope is noise or a change of layout.
+            supply -= missing / (slope < -0.5 && slope > -2.0 ? slope : -1.0);
         }
 
         throw new InvalidOperationException("The supply flow did not converge.");
     }
 
-    private NonIsothermalRouteSolution Solve(
+    internal NonIsothermalRouteSolution Solve(
         StationPlanningProblem problem, Temperature inletTemperature, IReadOnlyList<RouteStation> stations, double supply)
     {
         Guard.NotNull(problem.Criteria);
@@ -294,36 +310,24 @@ public sealed class NonIsothermalRouteSolver
             }
 
             RouteState sectionInlet = state;
-            var segments = new List<SegmentResult>();
-            double sectionHeat = 0.0;
-
-            for (double x = start; end - x > 1e-6;)
-            {
-                double length = route.StepLength(x, end, maxStep, forward: true);
-                PipeSegment segment = route.Segment(x, length);
-                (SegmentResult step, double outletK, double stepHeat) = Step(segment, state, x);
-                x += length;
-                state = new RouteState(Length.FromMeters(x), step.OutletPressure, Temperature.FromKelvins(outletK), state.MassFlow);
-                segments.Add(step);
-                profile.Add(state);
-                sectionHeat += stepHeat;
-            }
-
-            heat += sectionHeat;
+            SectionMarch march = March(route, maxStep, state, end, stopAt: null);
+            state = march.Outlet;
+            profile.AddRange(march.States);
+            heat += march.Heat;
             residual += state.MassFlow.KilogramsPerSecond * (
                 _thermal.SpecificEnthalpy(sectionInlet.Pressure, sectionInlet.Temperature)
                 - _thermal.SpecificEnthalpy(state.Pressure, state.Temperature)
-                - PhysicalConstants.StandardGravity * (route.ElevationAt(end) - route.ElevationAt(start))) - sectionHeat;
+                - PhysicalConstants.StandardGravity * (route.ElevationAt(end) - route.ElevationAt(start))) - march.Heat;
 
             string name = $"{(i == 0 ? "A" : stations[i - 1].Name)} → {next?.Name ?? "B"}";
-            sections.Add(PlanningRun.BuildSection(criteria, name, start, end, sectionInlet.Pressure.Pascals, segments, warnings));
+            sections.Add(PlanningRun.BuildSection(criteria, name, start, end, sectionInlet.Pressure.Pascals, march.Segments, warnings));
 
             if (next is not null)
             {
                 RouteStationResult r = Operate(next, state);
                 AddStationWarnings(r, criteria, warnings);
                 results.Add(r);
-                state = new RouteState(next.Chainage, r.DischargePressure, r.LineInletTemperature, r.CompressedMassFlow);
+                state = LineInlet(r);
                 profile.Add(state);
             }
         }
@@ -350,12 +354,92 @@ public sealed class NonIsothermalRouteSolver
         };
     }
 
-    /// <summary>One pipe step: pressure result, outlet temperature (K) and heat lost (W).</summary>
-    private (SegmentResult Result, double OutletKelvins, double Heat) Step(PipeSegment segment, RouteState inlet, double x)
+    /// <summary>Pipe from <paramref name="Inlet"/>: a state per step end, and whether the stop pressure was reached.</summary>
+    internal sealed record SectionMarch(RouteState Inlet, List<SegmentResult> Segments, List<RouteState> States, double Heat, bool Stopped)
+    {
+        public RouteState Outlet => States.Count > 0 ? States[^1] : Inlet;
+    }
+
+    /// <summary>
+    /// Marches to <paramref name="end"/> (m from A), or to the point where the pressure
+    /// falls to <paramref name="stopAt"/> (Pa absolute) if that comes first.
+    /// </summary>
+    internal SectionMarch March(RouteProfile route, double maxStep, RouteState inlet, double end, double? stopAt)
+    {
+        var segments = new List<SegmentResult>();
+        var states = new List<RouteState>();
+        double heat = 0.0;
+        RouteState state = inlet;
+        double x = inlet.Chainage.Meters;
+        double slope = 0.0; // K/m in the previous step
+
+        if (stopAt is double floor0 && inlet.Pressure.Pascals <= floor0)
+        {
+            return new SectionMarch(inlet, segments, states, heat, true);
+        }
+
+        while (end - x > 1e-6)
+        {
+            double length = route.StepLength(x, end, maxStep, forward: true);
+            RouteState from = state;
+            double start = x;
+            (SegmentResult Result, double OutletKelvins, double Heat)? step = null;
+            bool stopped = false;
+
+            try
+            {
+                step = Step(route.Segment(start, length), from, start, slope);
+            }
+            catch (FlowCapacityExceededException) when (stopAt is not null)
+            {
+                // The stop pressure lies inside this step.
+            }
+
+            if (stopAt is double floor && (step is null || step.Value.Result.OutletPressure.Pascals <= floor))
+            {
+                double Excess(double l)
+                {
+                    try
+                    {
+                        return Step(route.Segment(start, l), from, start, slope).Result.OutletPressure.Pascals - floor;
+                    }
+                    catch (FlowCapacityExceededException)
+                    {
+                        return -floor;
+                    }
+                }
+
+                length = BrentRootSolver.FindRoot(Excess, 1e-9 * length, length, absoluteTolerance: 1e-3);
+                step = Step(route.Segment(start, length), from, start, slope);
+                stopped = true;
+            }
+
+            x += length;
+            (SegmentResult result, double outletK, double stepHeat) = step!.Value;
+            state = new RouteState(Length.FromMeters(x), result.OutletPressure, Temperature.FromKelvins(outletK), from.MassFlow);
+            segments.Add(result);
+            states.Add(state);
+            heat += stepHeat;
+            slope = (outletK - from.Temperature.Kelvins) / length;
+
+            if (stopped)
+            {
+                return new SectionMarch(inlet, segments, states, heat, true);
+            }
+        }
+
+        return new SectionMarch(inlet, segments, states, heat, false);
+    }
+
+    /// <summary>
+    /// One pipe step: pressure result, outlet temperature (K) and heat lost (W).
+    /// <paramref name="slopeGuess"/> (K/m) only starts the iteration.
+    /// </summary>
+    private (SegmentResult Result, double OutletKelvins, double Heat) Step(PipeSegment segment, RouteState inlet, double x, double slopeGuess)
     {
         double flow = inlet.MassFlow.KilogramsPerSecond;
         double t1 = inlet.Temperature.Kelvins;
-        double t2 = t1;
+        double t2 = t1 + slopeGuess * segment.Length.Meters;
         double excess = t1 - _heat.SurroundingsTemperature.Kelvins;
         double conductance = _heat.LinearCoefficient * segment.Length.Meters; // W/K
 
@@ -401,7 +485,7 @@ public sealed class NonIsothermalRouteSolver
         throw new InvalidOperationException($"The gas temperature did not converge after km {x / 1e3:F2}.");
     }
 
-    private RouteStationResult Operate(RouteStation station, RouteState suction)
+    internal RouteStationResult Operate(RouteStation station, RouteState suction)
     {
         if (station.DischargePressure < suction.Pressure)
         {
@@ -456,6 +540,10 @@ public sealed class NonIsothermalRouteSolver
             EnergyResidual = Power.FromWatts((double)duty.GasPower.Watts - enthalpyRise)
         };
     }
+
+    /// <summary>State of the gas that a station sends into the line.</summary>
+    internal static RouteState LineInlet(RouteStationResult station) =>
+        new(station.Chainage, station.DischargePressure, station.LineInletTemperature, station.CompressedMassFlow);
 
     private static void AddStationWarnings(RouteStationResult s, StationPlanningCriteria criteria, List<string> warnings)
     {

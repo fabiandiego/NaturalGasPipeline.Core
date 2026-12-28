@@ -104,10 +104,9 @@ public class NonIsothermalRouteTests
 
     /// <summary>
     /// Heat-loss coefficient fitted here to one number of HEAT-02: the full numerical
-    /// model's temperature at node 7 in case 1. The paper prints 3.0 W/(m·K), which
-    /// reproduces neither its numerical nor its ideal-gas temperatures when read as heat
-    /// lost per metre and kelvin (docs/NON_ISOTHERMAL_ROUTE.md). Unresolved: the original
-    /// equation could not be read.
+    /// model's temperature at node 7 in case 1. The paper prints 3.0 W/(m·K) with the
+    /// same definition (Eqs. 3 and 14), but that value reproduces neither its numerical nor
+    /// its ideal-gas temperatures (docs/NON_ISOTHERMAL_ROUTE.md). Cause unknown.
     /// </summary>
     private const double Heat02FittedCoefficient = 10.2;
 

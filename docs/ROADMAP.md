@@ -60,9 +60,9 @@ Phase numbers stay as identifiers. The remaining work follows this order:
 2. **Baseline** (start of phase 12). Sourced project cards and a measured error
    report, beginning with Ruby and TAP. First report: [BASELINE.md](BASELINE.md).
 3. **Phase 9.** Non-isothermal route, fuel withdrawals, and library stations
-   assigned to route nodes. Core evaluates a given layout with
-   [heat exchange and fuel](NON_ISOTHERMAL_ROUTE.md). Placement under the same
-   conditions, the station library and both front ends remain.
+   assigned to route nodes. Core evaluates a layout, and places stations by
+   methods 1 and 2, with [heat exchange and fuel](NON_ISOTHERMAL_ROUTE.md). The station
+   library, methods 3 to 5 under the same conditions and both front ends remain.
 4. **Phase 11.** Investment, operating cost and emissions, using station designs
    without requiring a commercial catalogue. Includes the choice of pipe diameter.
 5. **Phase 10**, then **phase 8**, then the rest of **phase 12**.
