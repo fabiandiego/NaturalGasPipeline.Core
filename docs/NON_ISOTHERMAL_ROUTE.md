@@ -143,5 +143,5 @@ cools below soil temperature before the first one, and power rises by 6 to 17 %.
 - Dry single-phase gas. Hydrocarbon and water dew points are not checked along the route.
 - Compression at A, and auxiliary, idle and heater fuel, are not included.
 - Coolers have no pressure loss or fan power.
-- The library file format and the assignment of a library station in the Equipment tab
-  are still open (see [DECISIONS.md](DECISIONS.md)).
+- Assigning library stations in the Equipment tab is decided (D-10 in
+  [DECISIONS.md](DECISIONS.md)) but not implemented here.
