@@ -127,7 +127,8 @@ inspected as images. Terrain is approximate, and its effect was not measured.
    docket CP09-54 should hold the flow diagrams; they were not available.
 2. Meaning of the 59 bar at ACS03, and the kilometre point of Serres.
 3. Surveyed terrain for both routes.
-4. Station fuel and route temperature: phase 9.
+4. Station fuel and route temperature. A [first sensitivity](NON_ISOTHERMAL_ROUTE.md#ruby-sensitivity)
+   uses assumed soil and heat-transfer values; Ruby's own are missing.
 
 **Decided (D-09):** the shipped Ruby and TAP cases use 0.010 mm, labelled as assumed.
 Medgaz and the synthetic cases keep 0.0457 mm.

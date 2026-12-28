@@ -143,6 +143,27 @@ public class RealisticCasesTests
     internal static (CompressorStationPlanner Planner, StationPlanningProblem Problem) Setup(
         ExampleCase c, double flowMMm3PerDay, double deliveryMPa, double roughnessMm)
     {
+        GasMixture gas = Mixture(c);
+        MolarMass molarMass = gas.CalculateMolarMass();
+        var z = new Aga8DetailModel(gas);
+        var t = Temperature.FromDegreesCelsius(c.FlowingC);
+        var tStd = Temperature.FromDegreesCelsius(c.StdTemperatureC);
+        var pStd = Pressure.FromKilopascals(c.StdPressureKPa);
+        var standard = new StandardFlowConditions { Temperature = tStd, Pressure = pStd, CompressibilityFactor = z.Calculate(pStd, tStd) };
+        var q = new StandardVolumetricFlow(VolumeFlow.FromCubicMetersPerSecond(flowMMm3PerDay * 1.0e6 / 86400.0), standard);
+
+        var model = new IsothermalSegmentModel(molarMass, z, new LeeGonzalezEakinViscosityModel(), new ColebrookWhiteModel());
+        var planner = new CompressorStationPlanner(model, t, molarMass, z, 1.28);
+        ProfilePoint[] route = c.Route.Select(p => new ProfilePoint(Length.FromKilometers(p.Km), Length.FromMeters(p.M))).ToArray();
+        StationPlanningCriteria criteria = StationPlanningCriteria.Create(
+            Pressure.FromMegapascals(c.InletMPa), Pressure.FromMegapascals(deliveryMPa), null, null, Length.FromKilometers(1.0));
+        StationPlanningProblem problem = planner.ProblemFor(
+            route, Length.FromMillimeters(c.InternalDiameterMm), Length.FromMillimeters(roughnessMm), q, criteria);
+        return (planner, problem);
+    }
+
+    internal static GasMixture Mixture(ExampleCase c)
+    {
         var gas = new GasMixture();
         foreach ((string name, double percent) in c.Composition)
         {
@@ -162,22 +183,7 @@ public class RealisticCasesTests
         }
 
         gas.ValidateComposition();
-        MolarMass molarMass = gas.CalculateMolarMass();
-        var z = new Aga8DetailModel(gas);
-        var t = Temperature.FromDegreesCelsius(c.FlowingC);
-        var tStd = Temperature.FromDegreesCelsius(c.StdTemperatureC);
-        var pStd = Pressure.FromKilopascals(c.StdPressureKPa);
-        var standard = new StandardFlowConditions { Temperature = tStd, Pressure = pStd, CompressibilityFactor = z.Calculate(pStd, tStd) };
-        var q = new StandardVolumetricFlow(VolumeFlow.FromCubicMetersPerSecond(flowMMm3PerDay * 1.0e6 / 86400.0), standard);
-
-        var model = new IsothermalSegmentModel(molarMass, z, new LeeGonzalezEakinViscosityModel(), new ColebrookWhiteModel());
-        var planner = new CompressorStationPlanner(model, t, molarMass, z, 1.28);
-        ProfilePoint[] route = c.Route.Select(p => new ProfilePoint(Length.FromKilometers(p.Km), Length.FromMeters(p.M))).ToArray();
-        StationPlanningCriteria criteria = StationPlanningCriteria.Create(
-            Pressure.FromMegapascals(c.InletMPa), Pressure.FromMegapascals(deliveryMPa), null, null, Length.FromKilometers(1.0));
-        StationPlanningProblem problem = planner.ProblemFor(
-            route, Length.FromMillimeters(c.InternalDiameterMm), Length.FromMillimeters(roughnessMm), q, criteria);
-        return (planner, problem);
+        return gas;
     }
 
     /// <summary>Method 2 with the minimum station count of method 1.</summary>

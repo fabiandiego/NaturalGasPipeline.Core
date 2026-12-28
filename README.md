@@ -15,6 +15,8 @@ The engine answers, in this order:
 
 [Phase 6 fuel design study](docs/FUEL_STUDY.md) · Compare throttling, expansion and exhaust heat recovery.
 
+[Phase 9 non-isothermal route](docs/NON_ISOTHERMAL_ROUTE.md) · Gas temperature along the line and turbine fuel withdrawals.
+
 [Station design roadmap](docs/ROADMAP.md) · Design, selection and rating.
 
 Project status: [`docs/STATUS.md`](docs/STATUS.md). Decisions: [`docs/DECISIONS.md`](docs/DECISIONS.md).

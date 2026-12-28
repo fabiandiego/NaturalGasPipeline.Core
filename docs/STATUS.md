@@ -6,6 +6,8 @@ See [wheel and direct generator screening](DRIVE_DESIGN.md#wheel-and-direct-coup
 A separate [bounded wheel search](DRIVE_DESIGN.md#optional-single-stage-search) preserves the baseline and fixed-efficiency case C duty.
 
 
+**Phase 9, first part · 2026-12-27** — [non-isothermal route with fuel withdrawals](NON_ISOTHERMAL_ROUTE.md): equations, checks and limits.
+
 **Phase 6 design study · 2026-12-14** — [models, verification and limits](FUEL_STUDY.md).
 
 See the [station design roadmap](ROADMAP.md) for phases 6–12 and the catalogue-independent design workflow.
@@ -281,7 +283,7 @@ phase 3 calculation remains available without equipment data.
 - Mechanics review items M-1…M-3 cover the adopted B31.8 formula and tables, Class 1 Division 1 conditions and the API 5L PSL 2 SMYS tables. Menon examples 15 and 16 are covered by tests. The tested-segment MAOP calculation requires project-specific test and component data and any further applicable pressure limits.
 - Machinery library — supply documented machine data and part-load driver curves.
 - [Phase 6](FUEL_STUDY.md) calculates dry heating values, screens phases and compares six fuel designs. Mixture measurements, project interaction parameters and turbine performance evidence remain open.
-- Non-isothermal pipe flow; compressors and regulators inside networks; GasLib validation.
+- Non-isothermal placement methods 3–5 and networks (methods 1–2 are covered by [phase 9](NON_ISOTHERMAL_ROUTE.md)); compressors and regulators inside networks; GasLib validation.
 - Removed 2026-10-05 (owner's decision): `Unity Gas Pipeline Simulator_tester/`, a legacy stub superseded by the Correlations project.
 - CI uses actions targeting Node.js 20 (deprecated; works, update when convenient).
 - CI runs tests on pushes to every branch; since 2026-10-16 only `master` publishes `unity-plugins`. Still check `SOURCE.txt` before copying DLLs into Unity.
